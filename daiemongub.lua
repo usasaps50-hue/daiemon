@@ -3946,589 +3946,8 @@ local function corner(inst, r)
     u.Parent = inst
 end
 
-local function MakeUI()
-    pcall(function()
-        for _, g in ipairs({ CoreGui, plr:FindFirstChild("PlayerGui") }) do
-            if g then
-                local old = g:FindFirstChild("DoraemonHUB")
-                if old then old:Destroy() end
-            end
-        end
-    end)
 
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "DoraemonHUB"
-    gui.ResetOnSpawn = false
-    gui.DisplayOrder = 999
-    gui.IgnoreGuiInset = true
-    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    gui.Parent = plr:FindFirstChild("PlayerGui") or plr:WaitForChild("PlayerGui")
-
-    local frame = Instance.new("Frame")
-    frame.Name = "Main"
-    frame.Size = UDim2.fromOffset(390, 292)
-    frame.Position = UDim2.new(0.5, -195, 0.58, -146)
-    frame.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
-    frame.BackgroundTransparency = 0.08
-    frame.BorderSizePixel = 0
-    frame.Active = true
-    frame.Parent = gui
-    corner(frame, 14)
-    local stroke = Instance.new("UIStroke")
-    stroke.Color = Color3.fromRGB(255, 255, 255)
-    stroke.Transparency = 0.88
-    stroke.Parent = frame
-
-    local floatBtn = Instance.new("TextButton")
-    floatBtn.Size = UDim2.fromOffset(46, 46)
-    floatBtn.AnchorPoint = Vector2.new(0.5, 0.5)
-    floatBtn.Position = UDim2.fromScale(0.5, 0.5)
-    floatBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
-    floatBtn.Text = ""
-    floatBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
-    floatBtn.Font = Enum.Font.GothamBold
-    floatBtn.TextSize = 18
-    floatBtn.Visible = false
-    floatBtn.ZIndex = 8
-    floatBtn.Parent = gui
-    corner(floatBtn, 23)
-    local fStroke = Instance.new("UIStroke")
-    fStroke.Color = Color3.fromRGB(70, 130, 255)
-    fStroke.Thickness = 2
-    fStroke.Parent = floatBtn
-
-    local side = Instance.new("Frame")
-    side.Size = UDim2.new(0, 86, 1, 0)
-    side.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
-    side.BackgroundTransparency = 0.15
-    side.BorderSizePixel = 0
-    side.Parent = frame
-    corner(side, 14)
-
-    local brand = Instance.new("TextLabel")
-    brand.Size = UDim2.new(1, -8, 0, 28)
-    brand.Position = UDim2.fromOffset(6, 6)
-    brand.BackgroundTransparency = 1
-    brand.Text = "HUB"
-    brand.TextColor3 = Color3.fromRGB(230, 230, 236)
-    brand.Font = Enum.Font.GothamBold
-    brand.TextSize = 12
-    brand.TextXAlignment = Enum.TextXAlignment.Left
-    brand.Parent = side
-
-    local pages = {}
-    local navBtns = {}
-    local function showPage(name)
-        for n, sc in pairs(pages) do
-            sc.Visible = n == name
-        end
-        for n, b in pairs(navBtns) do
-            b.BackgroundColor3 = n == name and Color3.fromRGB(46, 92, 180) or Color3.fromRGB(28, 28, 34)
-        end
-    end
-
-    local function makePage()
-        local sc = Instance.new("ScrollingFrame")
-        sc.Size = UDim2.new(1, -98, 1, -12)
-        sc.Position = UDim2.fromOffset(92, 6)
-        sc.BackgroundTransparency = 1
-        sc.BorderSizePixel = 0
-        sc.ScrollBarThickness = 4
-        sc.AutomaticCanvasSize = Enum.AutomaticSize.Y
-        sc.CanvasSize = UDim2.new()
-        sc.Visible = false
-        sc.Parent = frame
-        local lay = Instance.new("UIListLayout")
-        lay.Padding = UDim.new(0, 6)
-        lay.SortOrder = Enum.SortOrder.LayoutOrder
-        lay.Parent = sc
-        local pad = Instance.new("UIPadding")
-        pad.PaddingBottom = UDim.new(0, 10)
-        pad.PaddingRight = UDim.new(0, 4)
-        pad.Parent = sc
-        return sc
-    end
-
-    local navY = 36
-    local function addNav(name)
-        local b = Instance.new("TextButton")
-        b.Size = UDim2.new(1, -10, 0, 36)
-        b.Position = UDim2.fromOffset(5, navY)
-        navY += 40
-        b.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
-        b.Text = name
-        b.TextColor3 = Color3.fromRGB(235, 235, 240)
-        b.Font = Enum.Font.GothamBold
-        b.TextSize = 14
-        b.Parent = side
-        corner(b, 8)
-        local page = makePage()
-        pages[name] = page
-        navBtns[name] = b
-        b.MouseButton1Click:Connect(function()
-            showPage(name)
-        end)
-        return page
-    end
-
-    local orderN = 0
-    local function nextOrder()
-        orderN += 1
-        return orderN
-    end
-
-    local function rowBase(parent, h)
-        local b = Instance.new("TextButton")
-        b.LayoutOrder = nextOrder()
-        b.Size = UDim2.new(1, 0, 0, h or 48)
-        b.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
-        b.BackgroundTransparency = 0.05
-        b.AutoButtonColor = false
-        b.Text = ""
-        b.Parent = parent
-        corner(b, 8)
-        return b
-    end
-
-    local function addSection(parent, text)
-        local l = Instance.new("TextLabel")
-        l.LayoutOrder = nextOrder()
-        l.Size = UDim2.new(1, 0, 0, 20)
-        l.BackgroundTransparency = 1
-        l.Text = text
-        l.TextColor3 = Color3.fromRGB(160, 160, 170)
-        l.Font = Enum.Font.Gotham
-        l.TextSize = 13
-        l.TextXAlignment = Enum.TextXAlignment.Left
-        l.Parent = parent
-    end
-
-    local function addButton(parent, title, fn)
-        local b = rowBase(parent, 48)
-        local label = Instance.new("TextLabel")
-        label.BackgroundTransparency = 1
-        label.Size = UDim2.new(1, -52, 1, 0)
-        label.Position = UDim2.fromOffset(14, 0)
-        label.Text = title
-        label.TextColor3 = Color3.fromRGB(240, 240, 245)
-        label.Font = Enum.Font.GothamMedium
-        label.TextSize = 16
-        label.TextXAlignment = Enum.TextXAlignment.Left
-        label.TextTruncate = Enum.TextTruncate.AtEnd
-        label.Parent = b
-        local mark = Instance.new("TextLabel")
-        mark.Size = UDim2.fromOffset(26, 26)
-        mark.Position = UDim2.new(1, -36, 0.5, -13)
-        mark.BackgroundColor3 = Color3.fromRGB(55, 55, 64)
-        mark.Text = "›"
-        mark.TextColor3 = Color3.new(1, 1, 1)
-        mark.Font = Enum.Font.GothamBold
-        mark.TextSize = 18
-        mark.Parent = b
-        corner(mark, 6)
-        b.MouseButton1Click:Connect(function()
-            task.spawn(function()
-                local ok, err = pcall(fn)
-                if not ok then Notify("Error", tostring(err), 4) end
-            end)
-        end)
-    end
-
-    local function addToggle(parent, title, onFn, offFn)
-        local state = false
-        local b = rowBase(parent, 48)
-        local label = Instance.new("TextLabel")
-        label.BackgroundTransparency = 1
-        label.Size = UDim2.new(1, -56, 1, 0)
-        label.Position = UDim2.fromOffset(14, 0)
-        label.Text = title
-        label.TextColor3 = Color3.fromRGB(240, 240, 245)
-        label.Font = Enum.Font.GothamMedium
-        label.TextSize = 16
-        label.TextXAlignment = Enum.TextXAlignment.Left
-        label.TextTruncate = Enum.TextTruncate.AtEnd
-        label.Parent = b
-        local box = Instance.new("TextLabel")
-        box.Size = UDim2.fromOffset(26, 26)
-        box.Position = UDim2.new(1, -38, 0.5, -13)
-        box.BackgroundColor3 = Color3.fromRGB(48, 48, 56)
-        box.Text = ""
-        box.TextColor3 = Color3.new(1, 1, 1)
-        box.Font = Enum.Font.GothamBold
-        box.TextSize = 16
-        box.Parent = b
-        corner(box, 6)
-        local function paint()
-            if state then
-                box.BackgroundColor3 = Color3.fromRGB(46, 120, 255)
-                box.Text = "✓"
-            else
-                box.BackgroundColor3 = Color3.fromRGB(48, 48, 56)
-                box.Text = ""
-            end
-        end
-        local api = {}
-        function api.Get()
-            return state
-        end
-        function api.Set(v)
-            if state == v then
-                paint()
-                return
-            end
-            state = v
-            paint()
-            task.spawn(function()
-                local ok, err = pcall(function()
-                    if v then onFn() else offFn() end
-                end)
-                if not ok then Notify("Error", title .. " " .. tostring(err), 4) end
-            end)
-        end
-        b.MouseButton1Click:Connect(function()
-            if isKicking then StopKick() end
-            api.Set(not state)
-        end)
-        paint()
-        return api
-    end
-
-    local function addDrop(parent, title, values, fn)
-        local current = values[1]
-        local open = false
-        local b = rowBase(parent, 48)
-        local label = Instance.new("TextLabel")
-        label.BackgroundTransparency = 1
-        label.Size = UDim2.new(1, -20, 1, 0)
-        label.Position = UDim2.fromOffset(14, 0)
-        label.Font = Enum.Font.GothamMedium
-        label.TextSize = 16
-        label.TextColor3 = Color3.fromRGB(240, 240, 245)
-        label.TextXAlignment = Enum.TextXAlignment.Left
-        label.TextTruncate = Enum.TextTruncate.AtEnd
-        label.Parent = b
-        local opts = {}
-        local function paint()
-            label.Text = title .. " · " .. tostring(current)
-        end
-        paint()
-        for _, v in ipairs(values) do
-            local o = rowBase(parent, 42)
-            o.Visible = false
-            o.BackgroundColor3 = Color3.fromRGB(24, 32, 52)
-            local ol = Instance.new("TextLabel")
-            ol.BackgroundTransparency = 1
-            ol.Size = UDim2.new(1, -16, 1, 0)
-            ol.Position = UDim2.fromOffset(18, 0)
-            ol.Text = tostring(v)
-            ol.TextColor3 = Color3.fromRGB(210, 220, 245)
-            ol.Font = Enum.Font.Gotham
-            ol.TextSize = 15
-            ol.TextXAlignment = Enum.TextXAlignment.Left
-            ol.Parent = o
-            o.MouseButton1Click:Connect(function()
-                current = v
-                paint()
-                open = false
-                for _, x in ipairs(opts) do
-                    x.Visible = false
-                end
-                task.spawn(function()
-                    local ok, err = pcall(fn, v)
-                    if not ok then Notify("Error", tostring(err), 4) end
-                end)
-            end)
-            table.insert(opts, o)
-        end
-        b.MouseButton1Click:Connect(function()
-            open = not open
-            for _, x in ipairs(opts) do
-                x.Visible = open
-            end
-        end)
-    end
-
-    local people = addNav("人選")
-    local attack = addNav("攻撃")
-    local defense = addNav("防御")
-    local fight = addNav("反撃")
-    local guard = addNav("対策")
-    showPage("攻撃")
-
-    local function setOpen(open)
-        frame.Visible = open
-        floatBtn.Visible = not open
-        if not open then
-            floatBtn.Position = UDim2.fromScale(0.5, 0.5)
-        end
-    end
-
-    local orbDrag = false
-    local orbMoved = false
-    local orbStart, orbPos
-    floatBtn.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            orbDrag = true
-            orbMoved = false
-            orbStart = input.Position
-            orbPos = floatBtn.Position
-        end
-    end)
-    UserInputService.InputEnded:Connect(function(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then return end
-        dragging = false
-        if not orbDrag then return end
-        orbDrag = false
-        if not orbMoved then
-            setOpen(true)
-        end
-    end)
-
-    local minBtn = Instance.new("TextButton")
-    minBtn.Size = UDim2.fromOffset(28, 28)
-    minBtn.Position = UDim2.new(1, -68, 0, 8)
-    minBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
-    minBtn.Text = "−"
-    minBtn.TextColor3 = Color3.new(1, 1, 1)
-    minBtn.Font = Enum.Font.GothamBold
-    minBtn.TextSize = 16
-    minBtn.ZIndex = 4
-    minBtn.Parent = frame
-    corner(minBtn, 7)
-    minBtn.MouseButton1Click:Connect(function()
-        setOpen(false)
-    end)
-
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.Size = UDim2.fromOffset(28, 28)
-    closeBtn.Position = UDim2.new(1, -34, 0, 8)
-    closeBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
-    closeBtn.Text = "×"
-    closeBtn.TextColor3 = Color3.new(1, 1, 1)
-    closeBtn.Font = Enum.Font.GothamBold
-    closeBtn.TextSize = 16
-    closeBtn.ZIndex = 4
-    closeBtn.Parent = frame
-    corner(closeBtn, 7)
-    closeBtn.MouseButton1Click:Connect(function()
-        setOpen(false)
-    end)
-
-    local dragging = false
-    local dragStart, startPos
-    brand.InputBegan:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = true
-            dragStart = input.Position
-            startPos = frame.Position
-        end
-    end)
-    brand.InputEnded:Connect(function(input)
-        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            dragging = false
-        end
-    end)
-    UserInputService.InputChanged:Connect(function(input)
-        if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then return end
-        if orbDrag and orbStart then
-            local d = input.Position - orbStart
-            if d.Magnitude > 6 then orbMoved = true end
-            if orbMoved then
-                floatBtn.Position = UDim2.new(orbPos.X.Scale, orbPos.X.Offset + d.X, orbPos.Y.Scale, orbPos.Y.Offset + d.Y)
-            end
-            return
-        end
-        if not dragging or not dragStart then return end
-        local d = input.Position - dragStart
-        frame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
-    end)
-    brand.Active = true
-
-    local function Refresh()
-        for _, c in ipairs(people:GetChildren()) do
-            if c.Name == "PlayerRow" then c:Destroy() end
-        end
-        local n = 0
-        for _, p in ipairs(Players:GetPlayers()) do
-            if p ~= plr then
-                n += 1
-                local b = Instance.new("TextButton")
-                b.Name = "PlayerRow"
-                b.LayoutOrder = -80 + n
-                b.Size = UDim2.new(1, 0, 0, 42)
-                b.BackgroundColor3 = (selectedPlayer == p) and Color3.fromRGB(46, 92, 180) or Color3.fromRGB(32, 32, 38)
-                b.Text = "  " .. p.DisplayName
-                b.TextColor3 = Color3.fromRGB(240, 240, 245)
-                b.Font = Enum.Font.GothamMedium
-                b.TextSize = 16
-                b.TextXAlignment = Enum.TextXAlignment.Left
-                b.TextTruncate = Enum.TextTruncate.AtEnd
-                b.Parent = people
-                corner(b, 8)
-                b.MouseButton1Click:Connect(function()
-                    selectedPlayer = p
-                    Notify("Selected", p.DisplayName, 2)
-                    Refresh()
-                end)
-            end
-        end
-    end
-    Players.PlayerAdded:Connect(function()
-        task.wait(0.3)
-        Refresh()
-    end)
-    Players.PlayerRemoving:Connect(function(p)
-        if p == selectedPlayer then selectedPlayer = nil end
-        task.wait(0.2)
-        Refresh()
-    end)
-
-    addButton(people, "リスト更新", Refresh)
-    addButton(people, "AntiKick除去", function()
-        if selectedPlayer then
-            RemoveAntiKick(selectedPlayer)
-            Notify("Remove", "実行した", 2)
-        else
-            Notify("Error", "未選択", 2)
-        end
-    end)
-    addToggle(attack, "Third Person", function()
-        thirdPersonEnabled = true
-        ToggleThirdPerson(true)
-    end, function()
-        thirdPersonEnabled = false
-        ToggleThirdPerson(false)
-    end)
-    addSection(attack, "表示 / ポーズ")
-    addToggle(attack, "PCLD表示", Ex.startPCLD, Ex.stopPCLD)
-    addToggle(attack, "張り付き表示", Ex.startStickyEsp, Ex.stopStickyEsp)
-    addDrop(attack, "ポーズ", { "肩車", "ジョジョ立ち" }, function(v)
-        Ex.poseName = v
-    end)
-    Ex.apis.pose = addToggle(attack, "ポーズ", Ex.startPose, Ex.stopPose)
-    addSection(attack, "キック / キル")
-    Ex.apis.blob = addToggle(attack, "Blob Kick Spam", Ex.startBlobKick, Ex.stopBlobKick)
-    Ex.apis.spam = addToggle(attack, "Kick Spam", Ex.startSpamKick, Ex.stopSpamKick)
-    Ex.apis.kill1 = addToggle(attack, "Loop Kill 1", Ex.startKill1, Ex.stopKill1)
-    Ex.apis.kill2 = addToggle(attack, "Loop Kill 2", Ex.startKill2, Ex.stopKill2)
-    Ex.apis.ark = addToggle(attack, "Arkadia Blob Kick", Ex.startArk, Ex.stopArk)
-    addButton(attack, "Kick All", Ex.kickAll)
-    addSection(attack, "Blobman Kill")
-    addToggle(attack, "Blobman Kill All", Ex.startKillAll, Ex.stopKillAll)
-    addToggle(attack, "Blobman Kill Aura", Ex.startKillAura, Ex.stopKillAura)
-    addToggle(attack, "God Kill Aura", Ex.startGodAura, Ex.stopGodAura)
-    Ex.apis.selKill = addToggle(attack, "Blobman 選択キル", Ex.startSelKill, Ex.stopSelKill)
-    Ex.apis.killKick = addToggle(attack, "キルキック", Ex.startKillKick, Ex.stopKillKick)
-
-    addSection(defense, "つかみ")
-    addToggle(defense, "Anti-Grab", startAntiGrab, stopAntiGrab)
-    addToggle(defense, "Anti-Ragdoll", startAntiRagdoll, stopAntiRagdoll)
-    addToggle(defense, "Anti Ragdoll Kill", Ex.startArkill, Ex.stopArkill)
-    addToggle(defense, "無限トイ", Ex.startInfToy, Ex.stopInfToy)
-    addToggle(defense, "Anti-Grab (Ragdoll)", startAntiGrabRagdoll, stopAntiGrabRagdoll)
-    addToggle(defense, "Anti-Sit", startAntiSit, stopAntiSit)
-    addSection(defense, "環境")
-    addToggle(defense, "Anti-Void", startAntiVoid, stopAntiVoid)
-    addToggle(defense, "Anti-Sticky", function() setAntiSticky(true) end, function() setAntiSticky(false) end)
-    addToggle(defense, "Anti-Lag", function() ToggleAntiLag(true) end, function() ToggleAntiLag(false) end)
-    addToggle(defense, "Anti-Burn", startAntiBurn, stopAntiBurn)
-    addToggle(defense, "Anti-Explosion", startAntiExplosion, stopAntiExplosion)
-    addToggle(defense, "Anti-Banana", startAntiBanana, stopAntiBanana)
-    addToggle(defense, "Anti-Paint", startAntiPaint, stopAntiPaint)
-    addSection(defense, "体 / ネット")
-    addToggle(defense, "Auto Delete Legs", startADL, stopADL)
-    addButton(defense, "Delete Legs（手動）", deleteLegsOnce)
-    addDrop(defense, "Anti Network", ANList, function(v)
-        ANSelected = v
-        if ANLooping then
-            stopAN()
-            task.wait(0.1)
-            startAN()
-        end
-    end)
-    addToggle(defense, "Anti Network", startAN, stopAN)
-    addToggle(defense, "Anti-Input", startAntiInput, stopAntiInput)
-
-    addSection(fight, "掴まれた相手へ")
-    addToggle(fight, "Counter Kill", function() ToggleCounterKill(true) end, function() ToggleCounterKill(false) end)
-    addDrop(fight, "モード", { "Fling", "Kill", "Send to Heaven", "Kick", "Ragdoll", "Hell", "China", "GrabLine" }, function(v)
-        setDefenseMode(v)
-    end)
-    addToggle(fight, "触るとキル", startDefense, stopDefense)
-    addSection(fight, "掴んだとき")
-    addToggle(fight, "Kill Grab", Ex.startKillGrab, Ex.stopKillGrab)
-    addToggle(fight, "Kick Grab", Ex.startKickGrab, Ex.stopKickGrab)
-    addSection(fight, "ラグ")
-    Ex.apis.lineLag = addToggle(fight, "Line Lag", Ex.startLineLag, Ex.stopLineLag)
-    Ex.apis.lineSpam = addToggle(fight, "Line Lag Spam", Ex.startLineSpam, Ex.stopLineSpam)
-    addDrop(fight, "Packet強さ", { "中", "弱", "強" }, function(v)
-        Ex.packetPower = (v == "強" and 800) or (v == "弱" and 50) or 200
-    end)
-    Ex.apis.packet = addToggle(fight, "Packet Lag", Ex.startPacket, Ex.stopPacket)
-    addButton(fight, "Destroy Server", Ex.destroyServer)
-
-    addSection(guard, "保護")
-    addButton(guard, "選択した人を保護", Ex.guardAdd)
-    addButton(guard, "選択した人を解除", Ex.guardRemove)
-    addToggle(guard, "アンチキックを付与", Ex.startGuardKick, Ex.stopGuardKick)
-    addToggle(guard, "アンチグラブを付与", Ex.startGuardGrab, Ex.stopGuardGrab)
-    addToggle(guard, "アンチ爆発を付与", Ex.startGuardBoom, Ex.stopGuardBoom)
-    addSection(guard, "自分")
-    addToggle(guard, "God Mode", Ex.startGod, Ex.stopGod)
-    addToggle(guard, "Anti Blobman Kill", Ex.startAntiBK, Ex.stopAntiBK)
-    addToggle(guard, "Anti-Kill", Ex.startAntiKill, Ex.stopAntiKill)
-    addSection(guard, "GUCCI")
-    addDrop(guard, "GUCCI", GucciLabels, setGucciType)
-    addToggle(guard, "[GUCCI] Anti Grab", startGucci, stopGucciAntiGrab)
-    addButton(guard, "Gucci Binder（1回）", gucciBinder)
-    addSection(guard, "Anti-Kick")
-    addToggle(guard, "Break Pcld", startBreakPcld, stopBreakPcld)
-    addDrop(guard, "Item", ItemLabels, function(v)
-        SelectedToy = ItemMap[v] or "SpookyCandle1"
-    end)
-    addToggle(guard, "Anti-Kick [ITEM]", startKickItem, stopKickItem)
-    antiKickApi = addToggle(guard, "Anti-Kick", startShuriken, stopShuriken)
-    addToggle(guard, "Anti-Kick (Pencil)", startPencil, stopPencil)
-    addSection(guard, "検知されたとき")
-    addToggle(guard, "Auto-Reset", startAutoReset, stopAutoReset)
-    addToggle(guard, "Auto-Leave", startAutoLeave, stopAutoLeave)
-    addToggle(guard, "Auto-Enable", startAutoEnable, stopAutoEnable)
-    addButton(guard, "全部停止", function()
-        stopAll()
-        Notify("HUB", "全部停止", 2)
-    end)
-
-    -- 追加トグル（強化・新規機能）
-    addSection(defense, "追加防御")
-    addToggle(defense, "Anti Ragdoll (独立)", Ex.startAntiRagdoll, Ex.stopAntiRagdoll)
-    addToggle(defense, "Anti Grab (独立)", Ex.startAntiGrab, Ex.stopAntiGrab)
-    addToggle(defense, "頭上完全固定", Ex.startHeadFix, Ex.stopHeadFix)
-    addSection(fight, "追加攻撃")
-    addToggle(fight, "Blobman Break", Ex.startBlobBreak, Ex.stopBlobBreak)
-
-    -- 新規追加トグル
-    addSection(fight, "キル系")
-    addToggle(fight, "ループキル1", Ex.startLoopKill1, Ex.stopLoopKill1)
-    addToggle(fight, "アップデートループキル", Ex.startUpdateLoopKill, Ex.stopUpdateLoopKill)
-    addToggle(fight, "Banana Kill", Ex.startBananaKill, Ex.stopBananaKill)
-    addToggle(fight, "モギ取りキル", Ex.startLimbKill, Ex.stopLimbKill)
-    addToggle(fight, "端固定", Ex.startEdgeLock, Ex.stopEdgeLock)
-
-    addSection(defense, "追加防御2")
-    addToggle(defense, "モギ取り対策", Ex.startAntiLimbKill, Ex.stopAntiLimbKill)
-
-    addSection(fight, "HvH")
-    addToggle(fight, "HvH Grab", Ex.startHvhGrab, Ex.stopHvhGrab)
-    addToggle(fight, "Auto Counter", Ex.startAutoCounter, Ex.stopAutoCounter)
-    addToggle(fight, "NetOwner Lock", Ex.startNetOwnerLock, Ex.stopNetOwnerLock)
-
-    Refresh()
-    Notify("だいえもんHUB", "表示OK", 2)
-end
-
-local ok, err = pcall(MakeUI)
-if not ok then Notify("UI Error", tostring(err), 8) end
-
+-- ==================== 追加機能（MakeUIより前に移動） ====================
 -- ==================== 追加機能パッチ (2026-12-27) ====================
 -- AntiRagdoll独立 / AntiGrab独立 / AntiRagdollBreak / BlobmanBreak
 -- 既存コードは削除せず追加のみ
@@ -5230,3 +4649,444 @@ Ex.apis.edgeLock = {
     Get = function() return Ex.edgeLock end,
     Set = function(v) if v then Ex.startEdgeLock() else Ex.stopEdgeLock() end end,
 }
+
+local function MakeUI()
+    pcall(function()
+        for _, g in ipairs({ CoreGui, plr:FindFirstChild("PlayerGui") }) do
+            if g then
+                local old = g:FindFirstChild("DoraemonHUB")
+                if old then old:Destroy() end
+            end
+        end
+    end)
+
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "DoraemonHUB"
+    gui.ResetOnSpawn = false
+    gui.DisplayOrder = 999
+    gui.IgnoreGuiInset = true
+    gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    gui.Parent = plr:FindFirstChild("PlayerGui") or plr:WaitForChild("PlayerGui")
+
+    local frame = Instance.new("Frame")
+    frame.Name = "Main"
+    frame.Size = UDim2.fromOffset(390, 292)
+    frame.Position = UDim2.new(0.5, -195, 0.58, -146)
+    frame.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+    frame.BackgroundTransparency = 0.08
+    frame.BorderSizePixel = 0
+    frame.Active = true
+    frame.Parent = gui
+    corner(frame, 14)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = Color3.fromRGB(255, 255, 255)
+    stroke.Transparency = 0.88
+    stroke.Parent = frame
+
+    local floatBtn = Instance.new("TextButton")
+    floatBtn.Size = UDim2.fromOffset(46, 46)
+    floatBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+    floatBtn.Position = UDim2.fromScale(0.5, 0.5)
+    floatBtn.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+    floatBtn.Text = ""
+    floatBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+    floatBtn.Font = Enum.Font.GothamBold
+    floatBtn.TextSize = 18
+    floatBtn.Visible = false
+    floatBtn.ZIndex = 8
+    floatBtn.Parent = gui
+    corner(floatBtn, 23)
+    local fStroke = Instance.new("UIStroke")
+    fStroke.Color = Color3.fromRGB(70, 130, 255)
+    fStroke.Thickness = 2
+    fStroke.Parent = floatBtn
+
+    local side = Instance.new("Frame")
+    side.Size = UDim2.new(0, 86, 1, 0)
+    side.BackgroundColor3 = Color3.fromRGB(10, 10, 14)
+    side.BackgroundTransparency = 0.15
+    side.BorderSizePixel = 0
+    side.Parent = frame
+    corner(side, 14)
+
+    local brand = Instance.new("TextLabel")
+    brand.Size = UDim2.new(1, -8, 0, 28)
+    brand.Position = UDim2.fromOffset(6, 6)
+    brand.BackgroundTransparency = 1
+    brand.Text = "HUB"
+    brand.TextColor3 = Color3.fromRGB(230, 230, 236)
+    brand.Font = Enum.Font.GothamBold
+    brand.TextSize = 12
+    brand.TextXAlignment = Enum.TextXAlignment.Left
+    brand.Parent = side
+
+    local pages = {}
+    local navBtns = {}
+    local function showPage(name)
+        for n, sc in pairs(pages) do
+            sc.Visible = n == name
+        end
+        for n, b in pairs(navBtns) do
+            b.BackgroundColor3 = n == name and Color3.fromRGB(46, 92, 180) or Color3.fromRGB(28, 28, 34)
+        end
+    end
+
+    local function makePage()
+        local sc = Instance.new("ScrollingFrame")
+        sc.Size = UDim2.new(1, -98, 1, -12)
+        sc.Position = UDim2.fromOffset(92, 6)
+        sc.BackgroundTransparency = 1
+        sc.BorderSizePixel = 0
+        sc.ScrollBarThickness = 4
+        sc.AutomaticCanvasSize = Enum.AutomaticSize.Y
+        sc.CanvasSize = UDim2.new()
+        sc.Visible = false
+        sc.Parent = frame
+        local lay = Instance.new("UIListLayout")
+        lay.Padding = UDim.new(0, 6)
+        lay.SortOrder = Enum.SortOrder.LayoutOrder
+        lay.Parent = sc
+        local pad = Instance.new("UIPadding")
+        pad.PaddingBottom = UDim.new(0, 10)
+        pad.PaddingRight = UDim.new(0, 4)
+        pad.Parent = sc
+        return sc
+    end
+
+    local navY = 36
+    local function addNav(name)
+        local b = Instance.new("TextButton")
+        b.Size = UDim2.new(1, -10, 0, 36)
+        b.Position = UDim2.fromOffset(5, navY)
+        navY += 40
+        b.BackgroundColor3 = Color3.fromRGB(28, 28, 34)
+        b.Text = name
+        b.TextColor3 = Color3.fromRGB(235, 235, 240)
+        b.Font = Enum.Font.GothamBold
+        b.TextSize = 14
+        b.Parent = side
+        corner(b, 8)
+        local page = makePage()
+        pages[name] = page
+        navBtns[name] = b
+        b.MouseButton1Click:Connect(function()
+            showPage(name)
+        end)
+        return page
+    end
+
+    local orderN = 0
+    local function nextOrder()
+        orderN += 1
+        return orderN
+    end
+
+    local function rowBase(parent, h)
+        local b = Instance.new("TextButton")
+        b.LayoutOrder = nextOrder()
+        b.Size = UDim2.new(1, 0, 0, h or 48)
+        b.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
+        b.BackgroundTransparency = 0.05
+        b.AutoButtonColor = false
+        b.Text = ""
+        b.Parent = parent
+        corner(b, 8)
+        return b
+    end
+
+    local function addSection(parent, text)
+        local l = Instance.new("TextLabel")
+        l.LayoutOrder = nextOrder()
+        l.Size = UDim2.new(1, 0, 0, 20)
+        l.BackgroundTransparency = 1
+        l.Text = text
+        l.TextColor3 = Color3.fromRGB(160, 160, 170)
+        l.Font = Enum.Font.Gotham
+        l.TextSize = 13
+        l.TextXAlignment = Enum.TextXAlignment.Left
+        l.Parent = parent
+    end
+
+    local function addButton(parent, title, fn)
+        local b = rowBase(parent, 48)
+        local label = Instance.new("TextLabel")
+        label.BackgroundTransparency = 1
+        label.Size = UDim2.new(1, -52, 1, 0)
+        label.Position = UDim2.fromOffset(14, 0)
+        label.Text = title
+        label.TextColor3 = Color3.fromRGB(240, 240, 245)
+        label.Font = Enum.Font.GothamMedium
+        label.TextSize = 16
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextTruncate = Enum.TextTruncate.AtEnd
+        label.Parent = b
+        local mark = Instance.new("TextLabel")
+        mark.Size = UDim2.fromOffset(26, 26)
+        mark.Position = UDim2.new(1, -36, 0.5, -13)
+        mark.BackgroundColor3 = Color3.fromRGB(55, 55, 64)
+        mark.Text = "›"
+        mark.TextColor3 = Color3.new(1, 1, 1)
+        mark.Font = Enum.Font.GothamBold
+        mark.TextSize = 18
+        mark.Parent = b
+        corner(mark, 6)
+        b.MouseButton1Click:Connect(function()
+            task.spawn(function()
+                local ok, err = pcall(fn)
+                if not ok then Notify("Error", tostring(err), 4) end
+            end)
+        end)
+    end
+
+    local function addToggle(parent, title, onFn, offFn)
+        local state = false
+        local b = rowBase(parent, 48)
+        local label = Instance.new("TextLabel")
+        label.BackgroundTransparency = 1
+        label.Size = UDim2.new(1, -56, 1, 0)
+        label.Position = UDim2.fromOffset(14, 0)
+        label.Text = title
+        label.TextColor3 = Color3.fromRGB(240, 240, 245)
+        label.Font = Enum.Font.GothamMedium
+        label.TextSize = 16
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextTruncate = Enum.TextTruncate.AtEnd
+        label.Parent = b
+        local box = Instance.new("TextLabel")
+        box.Size = UDim2.fromOffset(26, 26)
+        box.Position = UDim2.new(1, -38, 0.5, -13)
+        box.BackgroundColor3 = Color3.fromRGB(48, 48, 56)
+        box.Text = ""
+        box.TextColor3 = Color3.new(1, 1, 1)
+        box.Font = Enum.Font.GothamBold
+        box.TextSize = 16
+        box.Parent = b
+        corner(box, 6)
+        local function paint()
+            if state then
+                box.BackgroundColor3 = Color3.fromRGB(46, 120, 255)
+                box.Text = "✓"
+            else
+                box.BackgroundColor3 = Color3.fromRGB(48, 48, 56)
+                box.Text = ""
+            end
+        end
+        local api = {}
+        function api.Get()
+            return state
+        end
+        function api.Set(v)
+            if state == v then
+                paint()
+                return
+            end
+            state = v
+            paint()
+            task.spawn(function()
+                local ok, err = pcall(function()
+                    if v then onFn() else offFn() end
+                end)
+                if not ok then Notify("Error", title .. " " .. tostring(err), 4) end
+            end)
+        end
+        b.MouseButton1Click:Connect(function()
+            if isKicking then StopKick() end
+            api.Set(not state)
+        end)
+        paint()
+        return api
+    end
+
+    local function addDrop(parent, title, values, fn)
+        local current = values[1]
+        local open = false
+        local b = rowBase(parent, 48)
+        local label = Instance.new("TextLabel")
+        label.BackgroundTransparency = 1
+        label.Size = UDim2.new(1, -20, 1, 0)
+        label.Position = UDim2.fromOffset(14, 0)
+        label.Font = Enum.Font.GothamMedium
+        label.TextSize = 16
+        label.TextColor3 = Color3.fromRGB(240, 240, 245)
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextTruncate = Enum.TextTruncate.AtEnd
+        label.Parent = b
+        local opts = {}
+        local function paint()
+            label.Text = title .. " · " .. tostring(current)
+        end
+        paint()
+        for _, v in ipairs(values) do
+            local o = rowBase(parent, 42)
+            o.Visible = false
+            o.BackgroundColor3 = Color3.fromRGB(24, 32, 52)
+            local ol = Instance.new("TextLabel")
+            ol.BackgroundTransparency = 1
+            ol.Size = UDim2.new(1, -16, 1, 0)
+            ol.Position = UDim2.fromOffset(18, 0)
+            ol.Text = tostring(v)
+            ol.TextColor3 = Color3.fromRGB(210, 220, 245)
+            ol.Font = Enum.Font.Gotham
+            ol.TextSize = 15
+            ol.TextXAlignment = Enum.TextXAlignment.Left
+            ol.Parent = o
+            o.MouseButton1Click:Connect(function()
+                current = v
+                paint()
+                open = false
+                for _, x in ipairs(opts) do
+                    x.Visible = false
+                end
+                task.spawn(function()
+                    local ok, err = pcall(fn, v)
+                    if not ok then Notify("Error", tostring(err), 4) end
+                end)
+            end)
+            table.insert(opts, o)
+        end
+        b.MouseButton1Click:Connect(function()
+            open = not open
+            for _, x in ipairs(opts) do
+                x.Visible = open
+            end
+        end)
+    end
+
+    local people = addNav("人選")
+    local kick = addNav("キック")
+    local kill = addNav("キル")
+    local defense = addNav("防御")
+    local fight = addNav("反撃")
+    local guard = addNav("対策")
+    local hvh = addNav("HvH")
+    showPage("キック")
+
+    -- キック
+    addSection(kick, "キック")
+    Ex.apis.blob = addToggle(kick, "Blob Kick Spam", Ex.startBlobKick, Ex.stopBlobKick)
+    Ex.apis.spam = addToggle(kick, "Kick Spam", Ex.startSpamKick, Ex.stopSpamKick)
+    Ex.apis.ark = addToggle(kick, "Arkadia Blob Kick", Ex.startArk, Ex.stopArk)
+    Ex.apis.killKick = addToggle(kick, "キルキック", Ex.startKillKick, Ex.stopKillKick)
+    addToggle(kick, "Kick Grab", Ex.startKickGrab, Ex.stopKickGrab)
+
+    -- キル
+    addSection(kill, "キル")
+    Ex.apis.kill1 = addToggle(kill, "Loop Kill 1", Ex.startKill1, Ex.stopKill1)
+    Ex.apis.kill2 = addToggle(kill, "Loop Kill 2", Ex.startKill2, Ex.stopKill2)
+    addToggle(kill, "ループキル1", Ex.startLoopKill1, Ex.stopLoopKill1)
+    addToggle(kill, "アップデートループキル", Ex.startUpdateLoopKill, Ex.stopUpdateLoopKill)
+    addToggle(kill, "Banana Kill", Ex.startBananaKill, Ex.stopBananaKill)
+    addToggle(kill, "モギ取りキル", Ex.startLimbKill, Ex.stopLimbKill)
+    addToggle(kill, "端固定", Ex.startEdgeLock, Ex.stopEdgeLock)
+    addSection(kill, "Blobman")
+    addToggle(kill, "Blobman Kill All", Ex.startKillAll, Ex.stopKillAll)
+    addToggle(kill, "Blobman Kill Aura", Ex.startKillAura, Ex.stopKillAura)
+    addToggle(kill, "God Kill Aura", Ex.startGodAura, Ex.stopGodAura)
+    Ex.apis.selKill = addToggle(kill, "Blobman 選択キル", Ex.startSelKill, Ex.stopSelKill)
+    addToggle(kill, "Blobman Break", Ex.startBlobBreak, Ex.stopBlobBreak)
+
+    -- 防御
+    addSection(defense, "つかみ")
+    addToggle(defense, "Anti-Grab", startAntiGrab, stopAntiGrab)
+    addToggle(defense, "Anti-Ragdoll", startAntiRagdoll, stopAntiRagdoll)
+    addToggle(defense, "Anti Ragdoll Kill", Ex.startArkill, Ex.stopArkill)
+    addToggle(defense, "無限トイ", Ex.startInfToy, Ex.stopInfToy)
+    addToggle(defense, "Anti-Grab (Ragdoll)", startAntiGrabRagdoll, stopAntiGrabRagdoll)
+    addToggle(defense, "Anti-Sit", startAntiSit, stopAntiSit)
+    addSection(defense, "環境")
+    addToggle(defense, "Anti-Void", startAntiVoid, stopAntiVoid)
+    addToggle(defense, "Anti-Sticky", function() setAntiSticky(true) end, function() setAntiSticky(false) end)
+    addToggle(defense, "Anti-Lag", function() ToggleAntiLag(true) end, function() ToggleAntiLag(false) end)
+    addToggle(defense, "Anti-Burn", startAntiBurn, stopAntiBurn)
+    addToggle(defense, "Anti-Explosion", startAntiExplosion, stopAntiExplosion)
+    addToggle(defense, "Anti-Banana", startAntiBanana, stopAntiBanana)
+    addToggle(defense, "Anti-Paint", startAntiPaint, stopAntiPaint)
+    addSection(defense, "体 / ネット")
+    addToggle(defense, "Auto Delete Legs", startADL, stopADL)
+    addButton(defense, "Delete Legs（手動）", deleteLegsOnce)
+    addDrop(defense, "Anti Network", ANList, function(v)
+        ANSelected = v
+        if ANLooping then
+            stopAN()
+            task.wait(0.1)
+            startAN()
+        end
+    end)
+    addToggle(defense, "Anti Network", startAN, stopAN)
+    addToggle(defense, "Anti-Input", startAntiInput, stopAntiInput)
+    addSection(defense, "追加防御")
+    addToggle(defense, "Anti Ragdoll (独立)", Ex.startAntiRagdoll, Ex.stopAntiRagdoll)
+    addToggle(defense, "Anti Grab (独立)", Ex.startAntiGrab, Ex.stopAntiGrab)
+    addToggle(defense, "頭上完全固定", Ex.startHeadFix, Ex.stopHeadFix)
+    addToggle(defense, "モギ取り対策", Ex.startAntiLimbKill, Ex.stopAntiLimbKill)
+
+    -- 反撃
+    addSection(fight, "掴まれた相手へ")
+    addToggle(fight, "Counter Kill", function() ToggleCounterKill(true) end, function() ToggleCounterKill(false) end)
+    addDrop(fight, "モード", { "Fling", "Kill", "Send to Heaven", "Kick", "Ragdoll", "Hell", "China", "GrabLine" }, function(v)
+        setDefenseMode(v)
+    end)
+    addToggle(fight, "触るとキル", startDefense, stopDefense)
+    addSection(fight, "掴んだとき")
+    addToggle(fight, "Kill Grab", Ex.startKillGrab, Ex.stopKillGrab)
+    addSection(fight, "ラグ")
+    Ex.apis.lineLag = addToggle(fight, "Line Lag", Ex.startLineLag, Ex.stopLineLag)
+    Ex.apis.lineSpam = addToggle(fight, "Line Lag Spam", Ex.startLineSpam, Ex.stopLineSpam)
+    addDrop(fight, "Packet強さ", { "中", "弱", "強" }, function(v)
+        Ex.packetPower = (v == "強" and 800) or (v == "弱" and 50) or 200
+    end)
+    Ex.apis.packet = addToggle(fight, "Packet Lag", Ex.startPacket, Ex.stopPacket)
+    addButton(fight, "Destroy Server", Ex.destroyServer)
+
+    -- 対策
+    addSection(guard, "保護")
+    addButton(guard, "選択した人を保護", Ex.guardAdd)
+    addButton(guard, "選択した人を解除", Ex.guardRemove)
+    addToggle(guard, "アンチキックを付与", Ex.startGuardKick, Ex.stopGuardKick)
+    addToggle(guard, "アンチグラブを付与", Ex.startGuardGrab, Ex.stopGuardGrab)
+    addToggle(guard, "アンチ爆発を付与", Ex.startGuardBoom, Ex.stopGuardBoom)
+    addSection(guard, "自分")
+    addToggle(guard, "God Mode", Ex.startGod, Ex.stopGod)
+    addToggle(guard, "Anti Blobman Kill", Ex.startAntiBK, Ex.stopAntiBK)
+    addToggle(guard, "Anti-Kill", Ex.startAntiKill, Ex.stopAntiKill)
+    addSection(guard, "GUCCI")
+    addDrop(guard, "GUCCI", GucciLabels, setGucciType)
+    addToggle(guard, "[GUCCI] Anti Grab", startGucci, stopGucciAntiGrab)
+    addButton(guard, "Gucci Binder（1回）", gucciBinder)
+    addSection(guard, "Anti-Kick")
+    addToggle(guard, "Break Pcld", startBreakPcld, stopBreakPcld)
+    addDrop(guard, "Item", ItemLabels, function(v)
+        SelectedToy = ItemMap[v] or "SpookyCandle1"
+    end)
+    addToggle(guard, "Anti-Kick [ITEM]", startKickItem, stopKickItem)
+    antiKickApi = addToggle(guard, "Anti-Kick", startShuriken, stopShuriken)
+    addToggle(guard, "Anti-Kick (Pencil)", startPencil, stopPencil)
+    addSection(guard, "検知されたとき")
+    addToggle(guard, "Auto-Reset", startAutoReset, stopAutoReset)
+    addToggle(guard, "Auto-Leave", startAutoLeave, stopAutoLeave)
+    addToggle(guard, "Auto-Enable", startAutoEnable, stopAutoEnable)
+    addButton(guard, "全部停止", function()
+        stopAll()
+        Notify("HUB", "全部停止", 2)
+    end)
+
+    -- HvH
+    addSection(hvh, "HvH")
+    addToggle(hvh, "HvH Grab", Ex.startHvhGrab, Ex.stopHvhGrab)
+    addToggle(hvh, "Auto Counter", Ex.startAutoCounter, Ex.stopAutoCounter)
+    addToggle(hvh, "NetOwner Lock", Ex.startNetOwnerLock, Ex.stopNetOwnerLock)
+
+    -- 表示系（攻撃タブの代わりに人選の下に）
+    addSection(people, "表示")
+    addToggle(people, "Third Person", function() end, function() end)
+    addToggle(people, "PCLD表示", Ex.startPCLD, Ex.stopPCLD)
+    addToggle(people, "張り付き表示", Ex.startStickyEsp, Ex.stopStickyEsp)
+    Ex.apis.pose = addToggle(people, "ポーズ", Ex.startPose, Ex.stopPose)
+
+    Refresh()
+    Notify("だいえもんHUB", "表示OK", 2)
+end
+
+local ok, err = pcall(MakeUI)
+if not ok then Notify("UI Error", tostring(err), 8) end
+
