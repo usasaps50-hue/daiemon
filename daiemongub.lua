@@ -4745,17 +4745,11 @@ local function MakeUI()
 
     -- 防御
     local DefGroup = Tabs.Defense:AddLeftGroupbox("防御")
-    DefGroup:AddToggle("AntiRagdoll", { Text = "Anti Ragdoll (独立)", Default = false, Callback = function(v) if v then Ex.startAntiRagdoll() else Ex.stopAntiRagdoll() end end })
-    DefGroup:AddToggle("AntiGrab", { Text = "Anti Grab (独立)", Default = false, Callback = function(v) if v then Ex.startAntiGrab() else Ex.stopAntiGrab() end end })
-    DefGroup:AddToggle("HeadFix", { Text = "頭上完全固定", Default = false, Callback = function(v) if v then Ex.startHeadFix() else Ex.stopHeadFix() end end })
-    DefGroup:AddToggle("AntiLimbKill", { Text = "モギ取り対策", Default = false, Callback = function(v) if v then Ex.startAntiLimbKill() else Ex.stopAntiLimbKill() end end })
+    DefGroup:AddToggle("AntiAll", { Text = "Anti All (統合)", Default = false, Callback = function(v) if v then Ex.startAntiAll() else Ex.stopAntiAll() end end })
+    DefGroup:AddToggle("HeadFix", { Text = "頭上固定", Default = false, Callback = function(v) if v then Ex.startHeadFix() else Ex.stopHeadFix() end end })
+    DefGroup:AddToggle("AntiKickStrong", { Text = "アンチキック強化", Default = false, Callback = function(v) if v then Ex.startAntiKickStrong() else Ex.stopAntiKickStrong() end end })
     DefGroup:AddToggle("AntiLag", { Text = "Anti-Lag", Default = false, Callback = function(v) ToggleAntiLag(v) end })
-    DefGroup:AddToggle("AntiKillEnhanced", { Text = "Anti-Kill強化", Default = false, Callback = function(v) if v then Ex.startAntiKillEnhanced() else Ex.stopAntiKillEnhanced() end end })
-    DefGroup:AddToggle("AntiRagdollFull", { Text = "Anti Ragdoll完全", Default = false, Callback = function(v) if v then Ex.startAntiRagdollFull() else Ex.stopAntiRagdollFull() end end })
-    DefGroup:AddToggle("AntiKickFull", { Text = "Anti Kick強化", Default = false, Callback = function(v) if v then Ex.startAntiKickFull() else Ex.stopAntiKickFull() end end })
-    DefGroup:AddToggle("AntiGrabIndep", { Text = "Anti Grab独立", Default = false, Callback = function(v) if v then Ex.startAntiGrabIndep() else Ex.stopAntiGrabIndep() end end })
-    DefGroup:AddToggle("AntiVoid", { Text = "Anti Void/Fling", Default = false, Callback = function(v) if v then Ex.startAntiVoid() else Ex.stopAntiVoid() end end })
-    DefGroup:AddToggle("AntiLimbKillFull", { Text = "Anti モギ取り強化", Default = false, Callback = function(v) if v then Ex.startAntiLimbKillFull() else Ex.stopAntiLimbKillFull() end end })
+    DefGroup:AddLabel("キル数: 0")
 
     -- 反撃
     local FightGroup = Tabs.Fight:AddLeftGroupbox("反撃")
@@ -5563,3 +5557,98 @@ Ex.apis.pcldLock = {
     Set = function(v) if v then Ex.startPcldLock() else Ex.stopPcldLock() end end,
 }
 S.PcldLock = Ex.stopPcldLock
+
+-- ==================== Anti All (統合) ====================
+Ex.antiAll = false
+Ex.antiAllCon = nil
+Ex.killCount = 0
+
+function Ex.notifyKill(targetName)
+    Ex.killCount = Ex.killCount + 1
+    Notify("キル完了", (targetName or "?") .. " を倒した (累計 " .. Ex.killCount .. ")", 2)
+end
+
+function Ex.startAntiAll()
+    if Ex.antiAll then return end
+    Ex.antiAll = true
+    Notify("Anti All", "有効", 2)
+    local char = plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        Ex.antiAllHealthCon = hum:GetPropertyChangedSignal("Health"):Connect(function()
+            if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+        end)
+    end
+    Ex.antiAllCon = RunService.Heartbeat:Connect(function()
+        if not Ex.antiAll then return end
+        local c = plr.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r then return end
+        -- Dead/Physics無効
+        h:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+        h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+        -- IsHeld検知
+        local held = c:FindFirstChild("IsHeld")
+        if held and held.Value then
+            r.AssemblyLinearVelocity = Vector3.zero
+            pcall(function() if Struggle then Struggle:FireServer() end end)
+            pcall(function() if RagdollRemote then RagdollRemote:FireServer(r, 0) end end)
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        -- Ragdoll検知
+        local rag = c:FindFirstChild("Ragdolled")
+        if (rag and rag.Value) or h:GetState() == Enum.HumanoidStateType.Physics or h.PlatformStand then
+            h.PlatformStand = false
+            h.Sit = false
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+            r.AssemblyLinearVelocity = Vector3.zero
+            pcall(function() if RagdollRemote then RagdollRemote:FireServer(r, 0) end end)
+        end
+        -- 速度/Y座標
+        if r.AssemblyLinearVelocity.Magnitude > 150 or r.Position.Y < -120 then
+            r.AssemblyLinearVelocity = Vector3.zero
+            if Ex.antiKillSafe then r.CFrame = Ex.antiKillSafe end
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        -- Health
+        if h.Health <= 0 then
+            h.Health = h.MaxHealth
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        -- 安全時のみantiKillSafe更新
+        local vel = r.AssemblyLinearVelocity
+        if r.Position.Y > -40 and vel.Magnitude < 70 and vel.Y < 5 and h.Health >= h.MaxHealth then
+            Ex.antiKillSafe = r.CFrame
+        end
+        -- GrabParts監視
+        for _, v in ipairs(Workspace:GetChildren()) do
+            if v.Name == "GrabParts" or v.Name == "GrabPart" or v.Name == "GrabLine" then
+                for _, gp in ipairs(v:GetDescendants()) do
+                    if gp:IsA("WeldConstraint") and gp.Part1 and gp.Part1:IsDescendantOf(c) then
+                        pcall(function()
+                            refreshRemotes()
+                            if EndGrabEarly then EndGrabEarly:FireServer(v) end
+                            if DestroyGrabLine then DestroyGrabLine:FireServer(gp.Part0 or r) end
+                        end)
+                        r.AssemblyLinearVelocity = Vector3.zero
+                        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    end
+                end
+            end
+        end
+    end)
+end
+
+function Ex.stopAntiAll()
+    Ex.antiAll = false
+    if Ex.antiAllCon then pcall(function() Ex.antiAllCon:Disconnect() end) Ex.antiAllCon = nil end
+    if Ex.antiAllHealthCon then pcall(function() Ex.antiAllHealthCon:Disconnect() end) Ex.antiAllHealthCon = nil end
+    Notify("Anti All", "無効", 2)
+end
+
+Ex.apis.antiAll = {
+    Get = function() return Ex.antiAll end,
+    Set = function(v) if v then Ex.startAntiAll() else Ex.stopAntiAll() end end,
+}
+S.AntiAll = Ex.stopAntiAll
