@@ -5101,6 +5101,44 @@ end
 local ok, err = pcall(MakeUI)
 if not ok then Notify("UI Error", tostring(err), 8) end
 
+-- 起動時自動有効化
+task.defer(function()
+    task.wait(0.5)
+    local function autoOn(key)
+        local api = Ex.apis[key]
+        if api and not api.Get() then
+            pcall(function() api.Set(true) end)
+        end
+    end
+    -- アンチキック強化(つるはし)
+    if Ex.antiKickToyName ~= nil then
+        Ex.antiKickToyName = "ToolPickaxe"
+    end
+    autoOn("antiKickStrong")
+    -- 3人称
+    pcall(function()
+        if Ex.apis.thirdPerson then
+            autoOn("thirdPerson")
+        else
+            -- 既存のThird Personトグル相当
+            local cam = Workspace.CurrentCamera
+            if cam then
+                cam.CameraType = Enum.CameraType.Custom
+                plr.CameraMode = Enum.CameraMode.Classic
+            end
+            Notify("Third Person", "有効", 2)
+        end
+    end)
+    -- アンチラグ
+    pcall(function()
+        if Ex.apis.antiLag then
+            autoOn("antiLag")
+        else
+            ToggleAntiLag(true)
+        end
+    end)
+    Notify("だいえもんHUB", "自動有効化完了", 3)
+end)
 
 -- ==================== Anti Kick Strong ====================
 Ex.antiKickStrong = false
