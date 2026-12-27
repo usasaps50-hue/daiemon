@@ -4461,15 +4461,6 @@ function Ex.startHeadFix()
         end
     end))
 end
-    Ex.headFix = true
-    Notify("頭上固定", "有効", 2)
-    for _, obj in ipairs(Workspace:GetChildren()) do
-        if Ex.isHeadFixItem(obj) then Ex.attachHeadFix(obj) end
-    end
-    Ex.headFixCon = Workspace.ChildAdded:Connect(function(c)
-        if Ex.headFix and Ex.isHeadFixItem(c) then Ex.attachHeadFix(c) end
-    end)
-end
 function Ex.stopHeadFix()
     Ex.headFix = false
     if type(Ex.headFixCon) == "table" then
