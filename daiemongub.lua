@@ -4707,6 +4707,18 @@ local function MakeUI()
 
     -- 人選
     local PeopleGroup = Tabs.People:AddLeftGroupbox("表示")
+    local playerNames = {}
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= plr then table.insert(playerNames, p.Name) end
+    end
+    PeopleGroup:AddDropdown("TargetSelect", {
+        Text = "対象選択",
+        Values = playerNames,
+        Callback = function(v)
+            selectedPlayer = Players:FindFirstChild(v)
+            Notify("対象", v or "なし", 2)
+        end,
+    })
     PeopleGroup:AddToggle("ThirdPerson", { Text = "Third Person", Default = false, Callback = function(v) ToggleThirdPerson(v) end })
     PeopleGroup:AddToggle("PCLD", { Text = "PCLD表示", Default = false, Callback = function(v) if v then Ex.startPCLD() else Ex.stopPCLD() end end })
     PeopleGroup:AddToggle("StickyEsp", { Text = "張り付き表示", Default = false, Callback = function(v) if v then Ex.startStickyEsp() else Ex.stopStickyEsp() end end })
@@ -4930,7 +4942,7 @@ function Ex.startAntiKickStrong()
         if not toy then
             toy = Ex.spawnAntiToy()
             if toy then
-                task.wait(0.1)
+                task.wait(0.15)
                 Ex.stickAntiToy(toy)
                 Ex.antiKickToy = toy
             end
@@ -4938,14 +4950,11 @@ function Ex.startAntiKickStrong()
             if not Ex.isAntiToyWelded(toy) then
                 Ex.stickAntiToy(toy)
             end
+            -- 距離が離れても即破壊せず、再Stickを試みる
             local sticky = toy:FindFirstChild("StickyPart")
             local hrp = char:FindFirstChild("HumanoidRootPart")
-            if sticky and hrp and (hrp.Position - sticky.Position).Magnitude >= 25 then
-                pcall(function()
-                    refreshRemotes()
-                    if DestroyToy then DestroyToy:FireServer(toy) end
-                end)
-                Ex.antiKickToy = nil
+            if sticky and hrp and (hrp.Position - sticky.Position).Magnitude >= 40 then
+                Ex.stickAntiToy(toy)
             end
         end
     end)
