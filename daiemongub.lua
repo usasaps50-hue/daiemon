@@ -1,4 +1,3 @@
-
 --[[
     だいえもんHUB
     Kick + アンチ全部 + 反撃 + キック対策
@@ -600,9 +599,9 @@ end
 function Ex.silenceLoops(except)
     local PROTECTED = {
     antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true,
-    antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true, headFix=true,
+    antiGrab=true, antiRagdoll=true, antiVoid=true, headFix=true,
     antiBK=true, antiNetOwner=true, stealNetOwnerItem=true, counter=true, god=true, kickGrab=true,
-    antiRagdollFull=true, antiGrabIndep=true, antiLimbKillFull=true, antiKickFull=true, antiKillEnhanced=true, antiNetwork=true
+    antiRagdollFull=true, antiGrabIndep=true, antiKickFull=true, antiKillEnhanced=true, antiNetwork=true
 }
     if except ~= "blob" then Ex.blob = false end
     if except ~= "kill1" then Ex.kill1 = false end
@@ -773,6 +772,7 @@ S.Kill1 = Ex.stopKill1
 function Ex.startKill1()
     Ex.silenceLoops("kill1")
     Ex.killMoveLock = true
+    refreshRemotes()
     if Ex.kill1 then return end
     local target = Ex.needTarget()
     if not target then
@@ -4269,7 +4269,13 @@ Ex.autoCounter = false
 Ex.netOwnerLock = false
 
 -- 頭上完全固定
-local HEADFIX_NAMES = { "Snowball", "Banana" }
+local HEADFIX_NAMES = {
+  "Snowball", "Banana",
+  "ToolPickaxe", "ToolPencil", "NinjaShuriken", "NinjaKunai",
+  "AntiKick", "AntiNetOwner", "NetOwnerLock", "AntiNet",
+  "Pallet", "StickyPart", "ragdoll", "Sticky",
+  "PalletLightBrown", "ragdoll_kick",
+}
 function Ex.isOwnItem(inst)
     if not inst then return true end
     local char = plr.Character
@@ -4304,7 +4310,7 @@ function Ex.attachHeadFix(item)
     if not head then return end
     local part = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
     if not part then return end
-    if (part.Position - head.Position).Magnitude > 120 then return end
+    if (part.Position - head.Position).Magnitude > 60 then return end
     if Ex.isOwnItem(part) or Ex.isOwnItem(item) then return end
     if Ex.headFixItems[part] then return end
     Ex.headFixItems[part] = true
@@ -4325,11 +4331,12 @@ function Ex.attachHeadFix(item)
                 refreshRemotes()
                 if SetNetOwner then
                     SetNetOwner:FireServer(part, part.CFrame)
-                    -- 奪われたら再奪取
                     if part:GetNetworkOwner() ~= plr then
                         SetNetOwner:FireServer(part, part.CFrame)
                     end
                 end
+                local po = part:FindFirstChild("PartOwner")
+                if po and po:IsA("StringValue") then po.Value = plr.Name end
             end)
             RunService.Heartbeat:Wait()
         end
@@ -4697,6 +4704,7 @@ end
 S.LimbKill = Ex.stopLimbKill
 
 function Ex.startAntiLimbKill()
+    return -- 削除済み
     if Ex.antiLimbKill then return end
     Ex.antiLimbKill = true
     Notify("モギ取り対策", "有効", 2)
@@ -4791,20 +4799,32 @@ Ex.apis.limbKill = {
     Get = function() return Ex.limbKill end,
     Set = function(v) if v then Ex.startLimbKill() else Ex.stopLimbKill() end end,
 }
-Ex.apis.antiLimbKill = {
-    Get = function() return Ex.antiLimbKill end,
-    Set = function(v) if v then Ex.startAntiLimbKill() else Ex.stopAntiLimbKill() end end,
-}
+-- Ex.apis.antiLimbKill 削除
 Ex.apis.edgeLock = {
     Get = function() return Ex.edgeLock end,
     Set = function(v) if v then Ex.startEdgeLock() else Ex.stopEdgeLock() end end,
 }
 
+
+-- Kill APIs registration
+Ex.apis.kill1 = Ex.apis.kill1 or { Get = function() return Ex.kill1 end, Set = function(v) if v then Ex.startKill1() else Ex.stopKill1() end end }
+Ex.apis.kill2 = Ex.apis.kill2 or { Get = function() return Ex.kill2 end, Set = function(v) if v then Ex.startKill2() else Ex.stopKill2() end end }
+Ex.apis.spam = Ex.apis.spam or { Get = function() return Ex.spam end, Set = function(v) if v then Ex.startSpamKick() else Ex.stopSpamKick() end end }
+Ex.apis.selKill = Ex.apis.selKill or { Get = function() return Ex.selKill end, Set = function(v) if v then Ex.startSelKill() else Ex.stopSelKill() end end }
+Ex.apis.killKick = Ex.apis.killKick or { Get = function() return Ex.killKick end, Set = function(v) if v then Ex.startKillKick() else Ex.stopKillKick() end end }
+Ex.apis.blob = Ex.apis.blob or { Get = function() return Ex.blob end, Set = function(v) if v then Ex.startBlobKick() else Ex.stopBlobKick() end end }
+
 local function MakeUI()
     local repo = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/"
-    local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
-    local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
-    local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
+    local okLib, Library = pcall(function() return loadstring(game:HttpGet(repo .. "Library.lua"))() end)
+    if not okLib or not Library then
+        Notify("UI Error", "Library load failed: " .. tostring(Library), 8)
+        return
+    end
+    local okT, ThemeManager = pcall(function() return loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))() end)
+    local okS, SaveManager = pcall(function() return loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))() end)
+    if not okT then ThemeManager = {} end
+    if not okS then SaveManager = {} end
 
     Library.ForceCheckbox = false
 
@@ -4952,10 +4972,7 @@ local function MakeUI()
         if Ex.apis.antiVoid then Ex.apis.antiVoid.Set(v) end
         updateAntiStatus()
     end })
-    AntiCatGroup:AddToggle("AntiLimbKill", { Text = "アンチモギ取り", Default = false, Callback = function(v)
-        if Ex.apis.antiLimbKill then Ex.apis.antiLimbKill.Set(v) elseif Ex.apis.antiLimbKillFull then Ex.apis.antiLimbKillFull.Set(v) end
-        updateAntiStatus()
-    end })
+    -- アンチモギ取り削除
     AntiCatGroup:AddToggle("AntiKick", { Text = "アンチキック", Default = false, Callback = function(v)
         if Ex.apis.antiKick then Ex.apis.antiKick.Set(v) elseif Ex.apis.antiKickFull then Ex.apis.antiKickFull.Set(v) end
         updateAntiStatus()
@@ -5187,16 +5204,80 @@ local function MakeUI()
     HvHDefGroup:AddToggle("AntiLimbKill", { Text = "アンチモギ取り", Default = false, Callback = function(v) if Ex.apis.antiLimbKillFull then Ex.apis.antiLimbKillFull.Set(v) end end })
     HvHDefGroup:AddToggle("AntiKick", { Text = "アンチキック", Default = false, Callback = function(v) if Ex.apis.antiKickFull then Ex.apis.antiKickFull.Set(v) end end })
 
-    ThemeManager:SetLibrary(Library)
-    SaveManager:SetLibrary(Library)
-    SaveManager:IgnoreThemeSettings()
-    ThemeManager:SetFolder("DaiemonHub")
-    SaveManager:SetFolder("DaiemonHub/configs")
+    if ThemeManager and ThemeManager.SetLibrary then pcall(function() ThemeManager:SetLibrary(Library) end) end
+    if SaveManager and SaveManager.SetLibrary then pcall(function() SaveManager:SetLibrary(Library) end) end
+    if SaveManager and SaveManager.IgnoreThemeSettings then pcall(function() SaveManager:IgnoreThemeSettings() end) end
+    if ThemeManager and ThemeManager.SetFolder then pcall(function() ThemeManager:SetFolder("DaiemonHub") end) end
+    if SaveManager and SaveManager.SetFolder then pcall(function() SaveManager:SetFolder("DaiemonHub/configs") end) end
 
     Library:Notify({ Title = "だいえもんHUB", Description = "表示OK", Time = 3 })
 end
 
+
+-- === Fallback UI (always show something) ===
+task.spawn(function()
+    task.wait(2)
+    local pg = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
+    if pg:FindFirstChild("DaiemonFallback") then return end
+    local gui = Instance.new("ScreenGui")
+    gui.Name = "DaiemonFallback"
+    gui.ResetOnSpawn = false
+    gui.IgnoreGuiInset = true
+    gui.DisplayOrder = 1000
+    gui.Parent = pg
+    local frame = Instance.new("Frame", gui)
+    frame.Size = UDim2.new(0, 280, 0, 120)
+    frame.Position = UDim2.new(0.5, -140, 0.3, 0)
+    frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+    frame.BackgroundTransparency = 0.2
+    local corner = Instance.new("UICorner", frame)
+    corner.CornerRadius = UDim.new(0, 8)
+    local title = Instance.new("TextLabel", frame)
+    title.Size = UDim2.new(1, 0, 0, 30)
+    title.BackgroundTransparency = 1
+    title.Text = "だいえもんHUB (Fallback)"
+    title.TextColor3 = Color3.new(1,1,1)
+    title.Font = Enum.Font.GothamBold
+    title.TextSize = 16
+    local msg = Instance.new("TextLabel", frame)
+    msg.Size = UDim2.new(1, -10, 1, -40)
+    msg.Position = UDim2.new(0, 5, 0, 35)
+    msg.BackgroundTransparency = 1
+    msg.Text = "メインUIが読み込めませんでした。\nエラーが出ない場合はライブラリ問題の可能性。"
+    msg.TextColor3 = Color3.fromRGB(255, 200, 100)
+    msg.Font = Enum.Font.Gotham
+    msg.TextSize = 13
+    msg.TextWrapped = true
+    Notify("Fallback", "メインUI失敗時の代替表示", 5)
+end)
+
 local ok, err = pcall(MakeUI)
+if not ok then
+    pcall(function()
+        game:GetService("StarterGui"):SetCore("SendNotification", {
+            Title = "だいえもんHUB Error",
+            Text = tostring(err):sub(1, 200),
+            Duration = 10,
+        })
+    end)
+    warn("MakeUI Error: " .. tostring(err))
+    -- 強制的に画面にエラー表示
+    pcall(function()
+        local pg = game:GetService("Players").LocalPlayer.PlayerGui
+        local gui = Instance.new("ScreenGui", pg)
+        gui.Name = "DaiemonErrorGui"
+        gui.ResetOnSpawn = false
+        local lbl = Instance.new("TextLabel", gui)
+        lbl.Size = UDim2.new(0.6, 0, 0.2, 0)
+        lbl.Position = UDim2.new(0.2, 0, 0.4, 0)
+        lbl.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
+        lbl.TextColor3 = Color3.new(1,1,1)
+        lbl.Text = "UI Error:\n" .. tostring(err):sub(1, 300)
+        lbl.TextWrapped = true
+        lbl.Font = Enum.Font.GothamBold
+        lbl.TextSize = 14
+    end)
+end
 
 -- ==================== Anti Kick Strong ====================
 Ex.antiKickStrong = false
