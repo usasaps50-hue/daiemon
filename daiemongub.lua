@@ -4719,6 +4719,7 @@ local function MakeUI()
             Notify("対象", v or "なし", 2)
         end,
     })
+    PeopleGroup:AddLabel("状態: 待機中")
     PeopleGroup:AddToggle("ThirdPerson", { Text = "Third Person", Default = false, Callback = function(v) ToggleThirdPerson(v) end })
     PeopleGroup:AddToggle("PCLD", { Text = "PCLD表示", Default = false, Callback = function(v) if v then Ex.startPCLD() else Ex.stopPCLD() end end })
     PeopleGroup:AddToggle("StickyEsp", { Text = "張り付き表示", Default = false, Callback = function(v) if v then Ex.startStickyEsp() else Ex.stopStickyEsp() end end })
@@ -5767,3 +5768,45 @@ Ex.apis.antiAllFull = {
     Set = function(v) if v then Ex.startAntiAllFull() else Ex.stopAntiAllFull() end end,
 }
 S.AntiAllFull = Ex.stopAntiAllFull
+
+-- ==================== 被害検知 (掴まれた/キルされた) ====================
+Ex.victimLog = {}
+Ex.lastHeld = false
+Ex.lastHealth = 100
+
+task.spawn(function()
+    while true do
+        task.wait(0.1)
+        local char = plr.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        local held = char and char:FindFirstChild("IsHeld")
+        if hum then
+            -- 掴まれた検知
+            if held and held.Value and not Ex.lastHeld then
+                local attacker = nil
+                local owner = char:FindFirstChild("Head") and char.Head:FindFirstChild("PartOwner")
+                if owner and owner.Value and owner.Value ~= plr.Name then
+                    attacker = owner.Value
+                end
+                local msg = attacker and ("掴まれた: " .. attacker) or "掴まれた"
+                table.insert(Ex.victimLog, 1, msg)
+                if #Ex.victimLog > 10 then table.remove(Ex.victimLog) end
+                Notify("被害", msg, 3)
+            end
+            Ex.lastHeld = held and held.Value or false
+            -- キルされた検知
+            if hum.Health <= 0 and Ex.lastHealth > 0 then
+                local killer = nil
+                local owner = char:FindFirstChild("Head") and char.Head:FindFirstChild("PartOwner")
+                if owner and owner.Value and owner.Value ~= plr.Name then
+                    killer = owner.Value
+                end
+                local msg = killer and ("キルされた: " .. killer) or "キルされた"
+                table.insert(Ex.victimLog, 1, msg)
+                if #Ex.victimLog > 10 then table.remove(Ex.victimLog) end
+                Notify("被害", msg, 3)
+            end
+            Ex.lastHealth = hum.Health
+        end
+    end
+end)
