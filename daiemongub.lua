@@ -4753,6 +4753,7 @@ local function MakeUI()
     -- HvH
     local HvHGroup = Tabs.HvH:AddLeftGroupbox("HvH")
     HvHGroup:AddToggle("HvhGrab", { Text = "HvH Grab", Default = false, Callback = function(v) if v then Ex.startHvhGrab() else Ex.stopHvhGrab() end end })
+    HvHGroup:AddToggle("FastGrab", { Text = "Fast Grab", Default = false, Callback = function(v) if v then Ex.startFastGrab() else Ex.stopFastGrab() end end })
     HvHGroup:AddToggle("AutoCounter", { Text = "Auto Counter", Default = false, Callback = function(v) if v then Ex.startAutoCounter() else Ex.stopAutoCounter() end end })
     HvHGroup:AddToggle("NetOwnerLock", { Text = "NetOwner Lock", Default = false, Callback = function(v) if v then Ex.startNetOwnerLock() else Ex.stopNetOwnerLock() end end })
 
@@ -5194,3 +5195,86 @@ S.AntiGrab = Ex.stopAntiGrabIndep
 S.AntiVoid = Ex.stopAntiVoid
 S.AntiLimbKill = Ex.stopAntiLimbKillFull
 S.AntiKick = Ex.stopAntiKickFull
+
+-- ==================== Fast Grab ====================
+Ex.fastGrab = false
+Ex.fastGrabPower = 5
+Ex.fastGrabCon = nil
+Ex.whitelist = {}
+Ex.whitelistNames = {}
+
+function Ex.isWhitelisted(player)
+    if not player then return false end
+    if typeof(player) == "Instance" then
+        if Ex.whitelist[player] then return true end
+        if Ex.whitelistNames[player.Name] then return true end
+    elseif type(player) == "string" then
+        if Ex.whitelistNames[player] then return true end
+    end
+    return false
+end
+
+function Ex.getNearestTarget(maxDist)
+    maxDist = maxDist or 60
+    local myChar = plr.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return nil end
+    local best, bestDist = nil, maxDist
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= plr and not Ex.isWhitelisted(p) and p.Character then
+            local root = p.Character:FindFirstChild("HumanoidRootPart")
+            local hum = p.Character:FindFirstChildOfClass("Humanoid")
+            if root and hum and hum.Health > 0 then
+                local d = (root.Position - myRoot.Position).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    best = p
+                end
+            end
+        end
+    end
+    return best
+end
+
+function Ex.startFastGrab()
+    if Ex.fastGrab then return end
+    Ex.fastGrab = true
+    Notify("Fast Grab", "有効", 2)
+    Ex.fastGrabCon = RunService.RenderStepped:Connect(function()
+        if not Ex.fastGrab then return end
+        local myChar = plr.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        if not myRoot then return end
+        local target = Ex.getNearestTarget(60)
+        if not target or not target.Character then return end
+        local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
+        if not tRoot then return end
+        for i = 1, Ex.fastGrabPower do
+            pcall(function()
+                refreshRemotes()
+                if CreateGrabLine then CreateGrabLine:FireServer(tRoot, Vector3.new(0, 0, 0), tRoot.Position, true) end
+            end)
+            pcall(function()
+                if SetNetOwner then SetNetOwner:FireServer(tRoot, myRoot.CFrame) end
+            end)
+            pcall(function()
+                if DestroyGrabLine then DestroyGrabLine:FireServer(tRoot) end
+            end)
+        end
+    end)
+end
+
+function Ex.stopFastGrab()
+    Ex.fastGrab = false
+    if Ex.fastGrabCon then
+        pcall(function() Ex.fastGrabCon:Disconnect() end)
+        Ex.fastGrabCon = nil
+    end
+    Notify("Fast Grab", "無効", 2)
+end
+
+Ex.apis.fastGrab = {
+    Get = function() return Ex.fastGrab end,
+    Set = function(v) if v then Ex.startFastGrab() else Ex.stopFastGrab() end end,
+}
+S.FastGrab = Ex.stopFastGrab
