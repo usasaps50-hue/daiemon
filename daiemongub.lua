@@ -1,3 +1,4 @@
+
 --[[
     だいえもんHUB
     Kick + アンチ全部 + 反撃 + キック対策
@@ -241,7 +242,7 @@ local kickConn = nil
 local currentBlobman = nil
 local kickVisual = nil
 local kickClean = {}
-local Ex = { blob = false, kill1 = false, kill2 = false, spam = false, apis = {} }
+local Ex = { blob = false, kill1 = false, kill2 = false, spam = false, apis = {}, killMoveLock = false }
 
 local centerY = 75
 local radius = 16
@@ -597,7 +598,12 @@ end
 -- ==================== 追加キック / キル ====================
 
 function Ex.silenceLoops(except)
-    local PROTECTED = { antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true, antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true, headFix=true }
+    local PROTECTED = {
+    antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true,
+    antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true, headFix=true,
+    antiBK=true, antiNetOwner=true, stealNetOwnerItem=true, counter=true, god=true, kickGrab=true,
+    antiRagdollFull=true, antiGrabIndep=true, antiLimbKillFull=true, antiKickFull=true, antiKillEnhanced=true, antiNetwork=true
+}
     if except ~= "blob" then Ex.blob = false end
     if except ~= "kill1" then Ex.kill1 = false end
     if except ~= "kill2" then Ex.kill2 = false end
@@ -766,6 +772,7 @@ S.Kill1 = Ex.stopKill1
 
 function Ex.startKill1()
     Ex.silenceLoops("kill1")
+    Ex.killMoveLock = true
     if Ex.kill1 then return end
     local target = Ex.needTarget()
     if not target then
@@ -797,6 +804,7 @@ function Ex.startKill1()
                             tHum:ChangeState(Enum.HumanoidStateType.Dead)
                             if CreateGrabLine then CreateGrabLine:FireServer(tRoot, Vector3.zero, tRoot.Position, false) end
                             if DestroyGrabLine then DestroyGrabLine:FireServer(tRoot) end
+                            if RagdollRemote then RagdollRemote:FireServer(tRoot, 999) end
                         end)
                         RunService.Heartbeat:Wait()
                     end
@@ -808,6 +816,9 @@ function Ex.startKill1()
             end
             task.wait(0.05)
         end
+        local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if r then Ex.antiKillSafe = r.CFrame end
+        Ex.killMoveLock = false
         Ex.kill1 = false
     end)
 end
@@ -819,6 +830,7 @@ S.Kill2 = Ex.stopKill2
 
 function Ex.startKill2()
     Ex.silenceLoops("kill2")
+    Ex.killMoveLock = true
     if Ex.kill2 then return end
     local target = Ex.needTarget()
     if not target then
@@ -852,6 +864,7 @@ function Ex.startKill2()
                             tHum:ChangeState(Enum.HumanoidStateType.Dead)
                             if CreateGrabLine then CreateGrabLine:FireServer(tRoot, Vector3.new(0, -200, 0), tRoot.Position, true) end
                             if DestroyGrabLine then DestroyGrabLine:FireServer(tRoot) end
+                            if RagdollRemote then RagdollRemote:FireServer(tRoot, 999) end
                         end)
                         RunService.Heartbeat:Wait()
                     end
@@ -863,6 +876,9 @@ function Ex.startKill2()
             end
             task.wait(0.05)
         end
+        local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if r then Ex.antiKillSafe = r.CFrame end
+        Ex.killMoveLock = false
         Ex.kill2 = false
     end)
 end
@@ -874,6 +890,7 @@ S.SpamKick = Ex.stopSpamKick
 
 function Ex.startSpamKick()
     Ex.silenceLoops("spam")
+    Ex.killMoveLock = true
     if Ex.spam then return end
     local target = Ex.needTarget()
     if not target then
@@ -946,6 +963,9 @@ function Ex.startSpamKick()
             myRoot.CFrame = savedPos
             Ex.zeroPart(myRoot)
         end
+        local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if r then Ex.antiKillSafe = r.CFrame end
+        Ex.killMoveLock = false
         Ex.spam = false
     end)
 end
@@ -1398,6 +1418,7 @@ end
 S.SelKill = Ex.stopSelKill
 
 function Ex.startSelKill()
+    Ex.killMoveLock = true
     if Ex.selKill then return end
     local target = Ex.needTarget()
     if not target then
@@ -1424,6 +1445,9 @@ function Ex.startSelKill()
                 task.wait(0.15)
             end
         end
+        local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if r then Ex.antiKillSafe = r.CFrame end
+        Ex.killMoveLock = false
         Ex.selKill = false
     end)
 end
@@ -1443,6 +1467,7 @@ function Ex.startKillKick()
         return
     end
     Ex.silenceLoops("killKick")
+    Ex.killMoveLock = true
     Ex.killKick = true
     Notify("キルキック", "開始 → " .. target.DisplayName, 2)
     task.spawn(function()
@@ -1478,6 +1503,9 @@ function Ex.startKillKick()
             end
             RunService.Heartbeat:Wait()
         end
+        local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if r then Ex.antiKillSafe = r.CFrame end
+        Ex.killMoveLock = false
         Ex.killKick = false
     end)
 end
@@ -1618,6 +1646,12 @@ function Ex.startAntiKill()
         end)
         hum.BreakJointsOnDeath = false
         hum.RequiresNeck = false
+        if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+        if hum.Health <= 0 then
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        end
+        -- キル中は移動系の復帰・速度ゼロ・IsHeld防御をスキップ
+        if Ex.killMoveLock then return end
         -- IsHeld 検知
         local isHeld = plr:FindFirstChild("IsHeld")
         if isHeld and isHeld.Value then
@@ -3986,12 +4020,10 @@ function Ex.startAntiRagdoll()
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if root then Ex.ragdollSafe = root.CFrame end
     Notify("Anti Ragdoll", "有効", 2)
-    Ex.antiRagdollCon = RunService.Heartbeat:Connect(function()
-        if not Ex.antiRagdoll then return end
-        local c = plr.Character
-        if not c then return end
-        local h = c:FindFirstChildOfClass("Humanoid")
-        local r = c:FindFirstChild("HumanoidRootPart")
+    local lastNotify = 0
+    local function applyAntiRag(c)
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
         if not h or not r then return end
         local rag = c:FindFirstChild("Ragdolled")
         local isRag = (rag and rag.Value) or h:GetState() == Enum.HumanoidStateType.Physics or h.PlatformStand
@@ -4007,10 +4039,25 @@ function Ex.startAntiRagdoll()
             fireRagdoll(r, 0)
             fireStruggle()
             if Ex.ragdollSafe then r.CFrame = Ex.ragdollSafe end
+            if tick() - lastNotify > 2 then
+                Notify("Anti Ragdoll", "ラグドール解除", 1)
+                lastNotify = tick()
+            end
         else
             if h.Health >= h.MaxHealth then Ex.ragdollSafe = r.CFrame end
         end
+    end
+    Ex.antiRagdollCon = RunService.Heartbeat:Connect(function()
+        if not Ex.antiRagdoll then return end
+        applyAntiRag(plr.Character)
     end)
+    -- CharacterAdded でも適用
+    if not Ex.antiRagdollCharCon then
+        Ex.antiRagdollCharCon = plr.CharacterAdded:Connect(function(c)
+            task.wait(0.2)
+            if Ex.antiRagdoll then applyAntiRag(c) end
+        end)
+    end
 end
 function Ex.stopAntiRagdoll()
     Ex.antiRagdoll = false
@@ -4222,7 +4269,7 @@ Ex.autoCounter = false
 Ex.netOwnerLock = false
 
 -- 頭上完全固定
-local HEADFIX_NAMES = { "Snowball", "Banana", "Pallet", "StickyPart", "Shuriken", "Kunai", "ragdoll", "Grab", "Toy" }
+local HEADFIX_NAMES = { "Snowball", "Banana" }
 function Ex.isOwnItem(inst)
     if not inst then return true end
     local char = plr.Character
@@ -4776,7 +4823,270 @@ local function MakeUI()
         Fight = Window:AddTab("反撃", "zap"),
         Guard = Window:AddTab("対策", "lock"),
         HvH = Window:AddTab("HvH", "crosshair"),
+        -- カテゴリ分けタブ
+        KillCat = Window:AddTab("キル", "skull"),
+        AttackCat = Window:AddTab("攻撃", "sword"),
+        AntiCat = Window:AddTab("アンチ", "shield"),
     }
+
+    -- ===== カテゴリ分け UI =====
+    local ANTI_KEYS = {
+        "antiKill", "antiGrab", "antiRagdoll", "antiVoid",
+        "antiLimbKill", "antiKick", "antiBK", "antiNetOwner",
+        "headFix", "stealNetOwnerItem", "antiLag",
+        "thirdPerson", "counter", "god", "kickGrab",
+    }
+
+    local function getAntiActiveCount()
+        local n = 0
+        for _, k in ipairs(ANTI_KEYS) do
+            local api = Ex.apis[k]
+            if api and api.Get and api.Get() then n = n + 1 end
+        end
+        return n
+    end
+
+    -- キルカテゴリ
+    local KillCatGroup = Tabs.KillCat:AddLeftGroupbox("キル (単体)")
+    local killStatus = KillCatGroup:AddLabel("キル: 0/10 有効")
+    KillCatGroup:AddToggle("Kill1", { Text = "ループキル1", Default = false, Callback = function(v)
+        if Ex.apis.kill1 then Ex.apis.kill1.Set(v) elseif v then Ex.startKill1() else Ex.stopKill1() end
+    end })
+    KillCatGroup:AddToggle("Kill2", { Text = "ループキル2", Default = false, Callback = function(v)
+        if Ex.apis.kill2 then Ex.apis.kill2.Set(v) elseif v then Ex.startKill2() else Ex.stopKill2() end
+    end })
+    KillCatGroup:AddToggle("KillKick", { Text = "キルキック", Default = false, Callback = function(v)
+        if v then Ex.startKillKick() else Ex.stopKillKick() end
+    end })
+    KillCatGroup:AddToggle("SelKill", { Text = "選択キル", Default = false, Callback = function(v)
+        if Ex.apis.selKill then Ex.apis.selKill.Set(v) elseif v then Ex.startSelKill() else Ex.stopSelKill() end
+    end })
+    KillCatGroup:AddToggle("KillGrab", { Text = "掴みキル", Default = false, Callback = function(v)
+        if v then Ex.startKillGrab() else Ex.stopKillGrab() end
+    end })
+    KillCatGroup:AddToggle("LimbKill", { Text = "モギ取りキル", Default = false, Callback = function(v)
+        if Ex.apis.limbKill then Ex.apis.limbKill.Set(v) end
+    end })
+    KillCatGroup:AddToggle("BananaKill", { Text = "バナナキル", Default = false, Callback = function(v)
+        if Ex.apis.bananaKill then Ex.apis.bananaKill.Set(v) end
+    end })
+    KillCatGroup:AddToggle("RagdollKill", { Text = "ラグドールキル", Default = false, Callback = function(v)
+        if Ex.apis.antiRagdollBreak then Ex.apis.antiRagdollBreak.Set(v) end
+    end })
+    KillCatGroup:AddToggle("LegDelete", { Text = "足削除", Default = false, Callback = function(v)
+        -- 既存があれば呼ぶ
+    end })
+    KillCatGroup:AddToggle("EdgeLock", { Text = "端固定", Default = false, Callback = function(v)
+        if Ex.apis.edgeLock then Ex.apis.edgeLock.Set(v) end
+    end })
+
+    -- 攻撃カテゴリ
+    local AttackCatGroup = Tabs.AttackCat:AddLeftGroupbox("攻撃 (範囲・全体)")
+    local attackStatus = AttackCatGroup:AddLabel("攻撃: 0/9 有効")
+    AttackCatGroup:AddToggle("KickAll", { Text = "キックオール", Default = false, Callback = function(v)
+        if v then Ex.startKickAll() else Ex.stopKickAll() end
+    end })
+    AttackCatGroup:AddToggle("KillAll", { Text = "キルオール", Default = false, Callback = function(v)
+        if v then Ex.startKillAll() else Ex.stopKillAll() end
+    end })
+    AttackCatGroup:AddToggle("KillAura", { Text = "キルオーラ", Default = false, Callback = function(v)
+        if v then Ex.startKillAura() else Ex.stopKillAura() end
+    end })
+    AttackCatGroup:AddToggle("GodAura", { Text = "ゴッドオーラ", Default = false, Callback = function(v)
+        if v then Ex.startGodAura() else Ex.stopGodAura() end
+    end })
+    AttackCatGroup:AddToggle("Ark", { Text = "アルカディア", Default = false, Callback = function(v)
+        if Ex.apis.ark then Ex.apis.ark.Set(v) elseif v then Ex.startArk() else Ex.stopArk() end
+    end })
+    AttackCatGroup:AddToggle("SpamKick", { Text = "スパムキック", Default = false, Callback = function(v)
+        if Ex.apis.spam then Ex.apis.spam.Set(v) elseif v then Ex.startSpamKick() else Ex.stopSpamKick() end
+    end })
+    AttackCatGroup:AddToggle("BlobKick", { Text = "ブロブキック", Default = false, Callback = function(v)
+        if Ex.apis.blob then Ex.apis.blob.Set(v) elseif v then Ex.startBlobKick() else Ex.stopBlobKick() end
+    end })
+    AttackCatGroup:AddToggle("BlobmanDisable", { Text = "ブロブマン無効化", Default = false, Callback = function(v)
+        if Ex.apis.blobDisable then Ex.apis.blobDisable.Set(v) elseif v then Ex.startBlobDisable() else Ex.stopBlobDisable() end
+    end })
+    AttackCatGroup:AddToggle("FastGrab", { Text = "高速掴み", Default = false, Callback = function(v)
+        if v then Ex.startFastGrab() else Ex.stopFastGrab() end
+    end })
+
+    -- アンチカテゴリ
+    local AntiCatGroup = Tabs.AntiCat:AddLeftGroupbox("アンチ (防御)")
+    local antiStatus = AntiCatGroup:AddLabel("アンチ: 0/15 有効")
+    local function updateAntiStatus()
+        local n = getAntiActiveCount()
+        if antiStatus and antiStatus.SetText then
+            pcall(function() antiStatus:SetText("アンチ: " .. n .. "/15 有効") end)
+        end
+    end
+    AntiCatGroup:AddButton({ Text = "アンチ 全ON", Func = function()
+        for _, k in ipairs(ANTI_KEYS) do
+            local api = Ex.apis[k]
+            if api and api.Set then pcall(function() api.Set(true) end) end
+        end
+        Notify("アンチ", "全ON", 2)
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddButton({ Text = "アンチ 全OFF", Func = function()
+        for _, k in ipairs(ANTI_KEYS) do
+            local api = Ex.apis[k]
+            if api and api.Set then pcall(function() api.Set(false) end) end
+        end
+        Notify("アンチ", "全OFF", 2)
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiKill", { Text = "アンチキル", Default = false, Callback = function(v)
+        if Ex.apis.antiKill then Ex.apis.antiKill.Set(v) elseif v then Ex.startAntiKill() else Ex.stopAntiKill() end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiGrab", { Text = "アンチグラブ", Default = false, Callback = function(v)
+        if Ex.apis.antiGrab then Ex.apis.antiGrab.Set(v) elseif Ex.apis.antiGrabIndep then Ex.apis.antiGrabIndep.Set(v) end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiRagdoll", { Text = "アンチラグドール", Default = false, Callback = function(v)
+        if Ex.apis.antiRagdoll then Ex.apis.antiRagdoll.Set(v) elseif Ex.apis.antiRagdollFull then Ex.apis.antiRagdollFull.Set(v) end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiVoid", { Text = "アンチボイド", Default = false, Callback = function(v)
+        if Ex.apis.antiVoid then Ex.apis.antiVoid.Set(v) end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiLimbKill", { Text = "アンチモギ取り", Default = false, Callback = function(v)
+        if Ex.apis.antiLimbKill then Ex.apis.antiLimbKill.Set(v) elseif Ex.apis.antiLimbKillFull then Ex.apis.antiLimbKillFull.Set(v) end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiKick", { Text = "アンチキック", Default = false, Callback = function(v)
+        if Ex.apis.antiKick then Ex.apis.antiKick.Set(v) elseif Ex.apis.antiKickFull then Ex.apis.antiKickFull.Set(v) end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiBK", { Text = "アンチブロブマンキル", Default = false, Callback = function(v)
+        if v then Ex.startAntiBK() else Ex.stopAntiBK() end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("HeadFix", { Text = "頭上固定", Default = false, Callback = function(v)
+        if Ex.apis.headFix then Ex.apis.headFix.Set(v) elseif v then Ex.startHeadFix() else Ex.stopHeadFix() end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("AntiLag", { Text = "アンチラグ", Default = false, Callback = function(v)
+        ToggleAntiLag(v)
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("ThirdPerson", { Text = "3人称", Default = false, Callback = function(v)
+        ToggleThirdPerson(v)
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("God", { Text = "ゴッド", Default = false, Callback = function(v)
+        if v then Ex.startGod() else Ex.stopGod() end
+        updateAntiStatus()
+    end })
+    AntiCatGroup:AddToggle("KickGrab", { Text = "キックグラブ", Default = false, Callback = function(v)
+        if v then Ex.startKickGrab() else Ex.stopKickGrab() end
+        updateAntiStatus()
+    end })
+
+    -- ===== Anti Network Owner =====
+    local ANList = {
+        "CupMugBrown","PoopPile","FoodDippyEgg","FoodCoconut",
+        "FoodBroccoli","FoodMayonnaise",
+        "InstrumentGuitarViolin","InstrumentGuitarBanjo",
+    }
+    local ANSelected = "CupMugBrown"
+    local ANLooping = false
+    local ANConn = nil
+    local STR = RS:FindFirstChild("MenuToys") and RS.MenuToys:FindFirstChild("SpawnToyRemoteFunction")
+    local DTR = RS:FindFirstChild("MenuToys") and RS.MenuToys:FindFirstChild("DestroyToy")
+
+    local function destroyAN()
+        local f = workspace:FindFirstChild(plr.Name .. "SpawnedInToys")
+        local o = f and f:FindFirstChild(ANSelected)
+        if o and DTR then pcall(function() DTR:FireServer(o) end) end
+    end
+
+    local function snatchAN(o)
+        local c = plr.Character
+        if not (o and c) then return end
+        local h = c:FindFirstChild("Head")
+        if not h then return end
+        local hp = o:FindFirstChild("HoldPart")
+        if hp then
+            local hR = hp:FindFirstChild("HoldItemRemoteFunction")
+            local dR = hp:FindFirstChild("DropItemRemoteFunction")
+            if hR and dR then
+                local dp = h.CFrame * CFrame.new(0, 3, 0)
+                task.spawn(function()
+                    pcall(function()
+                        hR:InvokeServer(o, c)
+                        dR:InvokeServer(o, dp, dp)
+                    end)
+                end)
+            end
+        end
+    end
+
+    local function startAN()
+        if ANConn then return end
+        ANLooping = true
+        ANConn = RunService.Heartbeat:Connect(function()
+            if not ANLooping then return end
+            local f = workspace:FindFirstChild(plr.Name .. "SpawnedInToys")
+            if f then
+                local o = f:FindFirstChild(ANSelected)
+                if not o then
+                    destroyAN()
+                    local sp = (plr.Character and plr.Character:FindFirstChild("HumanoidRootPart"))
+                        and plr.Character.HumanoidRootPart.CFrame or CFrame.new(0, 5, 0)
+                    if STR then
+                        pcall(function()
+                            STR:InvokeServer(ANSelected, sp, Vector3.new(0, 90, 0))
+                        end)
+                    end
+                    for i = 1, 15 do
+                        o = f:FindFirstChild(ANSelected)
+                        if o then break end
+                        task.wait()
+                    end
+                end
+                if o then snatchAN(o) end
+            end
+        end)
+        Notify("Anti Network", "有効", 2)
+    end
+
+    local function stopAN()
+        ANLooping = false
+        if ANConn then ANConn:Disconnect() ANConn = nil end
+        destroyAN()
+        Notify("Anti Network", "無効", 2)
+    end
+
+    Ex.apis.antiNetwork = {
+        Get = function() return ANLooping end,
+        Set = function(v) if v then startAN() else stopAN() end end,
+    }
+
+    AntiCatGroup:AddDropdown("AntiNetworkItem", {
+        Text = "Anti Network - アイテム選択",
+        Values = ANList,
+        Default = "CupMugBrown",
+        Callback = function(v)
+            ANSelected = v
+            if ANLooping then stopAN() task.wait(0.1) startAN() end
+        end,
+    })
+    AntiCatGroup:AddToggle("AntiNetwork", { Text = "Anti Network", Default = false, Callback = function(v)
+        if v then startAN() else stopAN() end
+        updateAntiStatus()
+    end })
+
+    -- 状態更新ループ
+    task.spawn(function()
+        while true do
+            updateAntiStatus()
+            task.wait(1)
+        end
+    end)
+
 
     -- 人選
     local PeopleGroup = Tabs.People:AddLeftGroupbox("表示")
