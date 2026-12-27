@@ -5061,6 +5061,17 @@ local function MakeUI()
     addToggle(guard, "Anti-Kick [ITEM]", startKickItem, stopKickItem)
     antiKickApi = addToggle(guard, "Anti-Kick", startShuriken, stopShuriken)
     addToggle(guard, "Anti-Kick (Pencil)", startPencil, stopPencil)
+    addDrop(guard, "アンチキック強化 トイ", {"つるはし", "鉛筆", "手裏剣"}, function(v)
+        local map = {["つるはし"]="ToolPickaxe", ["鉛筆"]="ToolPencil", ["手裏剣"]="NinjaShuriken"}
+        local name = map[v]
+        if name then
+            local wasOn = Ex.antiKickStrong
+            if wasOn then Ex.stopAntiKickStrong() end
+            Ex.antiKickToyName = name
+            if wasOn then Ex.startAntiKickStrong() end
+        end
+    end)
+    addToggle(guard, "アンチキック強化", Ex.startAntiKickStrong, Ex.stopAntiKickStrong)
     addSection(guard, "検知されたとき")
     addToggle(guard, "Auto-Reset", startAutoReset, stopAutoReset)
     addToggle(guard, "Auto-Leave", startAutoLeave, stopAutoLeave)
@@ -5090,3 +5101,180 @@ end
 local ok, err = pcall(MakeUI)
 if not ok then Notify("UI Error", tostring(err), 8) end
 
+
+-- ==================== Anti Kick Strong ====================
+Ex.antiKickStrong = false
+Ex.antiKickStrongCon = nil
+Ex.antiKickToy = nil
+Ex.antiKickToyName = "ToolPickaxe"
+Ex.antiKickConfig = {
+    ToolPickaxe = {
+        Display = "つるはし",
+        AttachTo = "Torso",
+        Offset = CFrame.new(-0.02, 0.97, 0.67) * CFrame.Angles(math.rad(-88.5), math.rad(-0.4), math.rad(-0.4)),
+        Rename = nil,
+    },
+    ToolPencil = {
+        Display = "鉛筆",
+        AttachTo = "Torso",
+        Offset = CFrame.new(0, -1, 0) * CFrame.Angles(0, math.pi, 0),
+        Rename = nil,
+    },
+    NinjaShuriken = {
+        Display = "手裏剣",
+        AttachTo = "FirePlayerPart",
+        Offset = CFrame.new(0, 0, 0) * CFrame.Angles(0, math.rad(90), math.rad(90)),
+        Rename = "AntiKick",
+    },
+}
+
+function Ex.getAttachPart(char)
+    local cfg = Ex.antiKickConfig[Ex.antiKickToyName]
+    if not cfg then return nil end
+    if cfg.AttachTo == "FirePlayerPart" then
+        local hrp = char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return nil end
+        return hrp:FindFirstChild("FirePlayerPart") or hrp:FindFirstChild("FirePlayerPart")
+    end
+    return char:FindFirstChild("Torso") or char:FindFirstChild("UpperTorso")
+end
+
+function Ex.spawnAntiToy()
+    local toyName = Ex.antiKickToyName
+    local cfg = Ex.antiKickConfig[toyName]
+    if not cfg then return nil end
+    local char = plr.Character
+    local hrp = char and char:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local canSpawn = plr:FindFirstChild("CanSpawnToy")
+    local w = 0
+    while canSpawn and not canSpawn.Value and w < 30 do
+        task.wait(0.1)
+        w = w + 1
+    end
+    local folder = Workspace:FindFirstChild(plr.Name .. "SpawnedInToys")
+    if not folder then return nil end
+    local spawned = nil
+    local conn = folder.ChildAdded:Connect(function(c)
+        if c.Name == toyName then spawned = c end
+    end)
+    pcall(function()
+        refreshRemotes()
+        if SpawnToyReliable then SpawnToyReliable(toyName) end
+    end)
+    local t0 = tick()
+    repeat task.wait(0.05) until spawned or (tick() - t0) > 1.5
+    if conn then pcall(function() conn:Disconnect() end) end
+    if not spawned then spawned = folder:FindFirstChild(toyName) end
+    return spawned
+end
+
+function Ex.stickAntiToy(toy)
+    if not toy then return false end
+    local cfg = Ex.antiKickConfig[Ex.antiKickToyName]
+    if not cfg then return false end
+    local char = plr.Character
+    if not char then return false end
+    local attachPart = Ex.getAttachPart(char)
+    if not attachPart then return false end
+    local sticky = toy:FindFirstChild("StickyPart")
+    local soundPart = toy:FindFirstChild("SoundPart")
+    if soundPart then
+        local owner = soundPart:FindFirstChild("PartOwner")
+        if not owner or owner.Value ~= plr.Name then
+            pcall(function()
+                refreshRemotes()
+                if SetNetOwner then SetNetOwner:FireServer(soundPart, soundPart.CFrame) end
+            end)
+        end
+    end
+    if sticky then
+        pcall(function()
+            refreshRemotes()
+            if StickyEvent then StickyEvent:FireServer(sticky, attachPart, cfg.Offset) end
+        end)
+    end
+    for _, obj in ipairs(toy:GetChildren()) do
+        if obj:IsA("BasePart") then
+            obj.CanTouch = false
+            obj.CanCollide = false
+            obj.CanQuery = false
+        end
+    end
+    if cfg.Rename then toy.Name = cfg.Rename end
+    return true
+end
+
+function Ex.isAntiToyWelded(toy)
+    if not toy then return false end
+    local sticky = toy:FindFirstChild("StickyPart")
+    if not sticky then return false end
+    local weld = sticky:FindFirstChild("StickyWeld")
+    return weld and weld.Part1 ~= nil
+end
+
+function Ex.findAntiToy()
+    local folder = Workspace:FindFirstChild(plr.Name .. "SpawnedInToys")
+    if not folder then return nil end
+    local cfg = Ex.antiKickConfig[Ex.antiKickToyName]
+    local toy = folder:FindFirstChild(Ex.antiKickToyName)
+    if not toy and cfg and cfg.Rename then toy = folder:FindFirstChild(cfg.Rename) end
+    if not toy then toy = folder:FindFirstChild("AntiKick") end
+    return toy
+end
+
+function Ex.startAntiKickStrong()
+    if Ex.antiKickStrong then return end
+    Ex.antiKickStrong = true
+    if Ex.silenceLoops then Ex.silenceLoops("antiKickStrong") end
+    Notify("アンチキック強化", "有効", 2)
+    Ex.antiKickStrongCon = RunService.Heartbeat:Connect(function()
+        if not Ex.antiKickStrong then return end
+        local char = plr.Character
+        local hum = char and char:FindFirstChildOfClass("Humanoid")
+        if not hum or hum.Health <= 0 then return end
+        local toy = Ex.findAntiToy()
+        if not toy then
+            toy = Ex.spawnAntiToy()
+            if toy then
+                task.wait(0.1)
+                Ex.stickAntiToy(toy)
+                Ex.antiKickToy = toy
+            end
+        else
+            if not Ex.isAntiToyWelded(toy) then
+                Ex.stickAntiToy(toy)
+            end
+            local sticky = toy:FindFirstChild("StickyPart")
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if sticky and hrp and (hrp.Position - sticky.Position).Magnitude >= 25 then
+                pcall(function()
+                    refreshRemotes()
+                    if DestroyToy then DestroyToy:FireServer(toy) end
+                end)
+                Ex.antiKickToy = nil
+            end
+        end
+    end)
+end
+
+function Ex.stopAntiKickStrong()
+    Ex.antiKickStrong = false
+    if Ex.antiKickStrongCon then
+        pcall(function() Ex.antiKickStrongCon:Disconnect() end)
+        Ex.antiKickStrongCon = nil
+    end
+    if Ex.antiKickToy then
+        pcall(function()
+            refreshRemotes()
+            if DestroyToy then DestroyToy:FireServer(Ex.antiKickToy) end
+        end)
+        Ex.antiKickToy = nil
+    end
+    Notify("アンチキック強化", "無効", 2)
+end
+
+Ex.apis.antiKickStrong = {
+    Get = function() return Ex.antiKickStrong end,
+    Set = function(v) if v then Ex.startAntiKickStrong() else Ex.stopAntiKickStrong() end end,
+}
