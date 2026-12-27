@@ -597,7 +597,7 @@ end
 -- ==================== 追加キック / キル ====================
 
 function Ex.silenceLoops(except)
-    local PROTECTED = { antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true, antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true }
+    local PROTECTED = { antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true, antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true, headFix=true }
     if except ~= "blob" then Ex.blob = false end
     if except ~= "kill1" then Ex.kill1 = false end
     if except ~= "kill2" then Ex.kill2 = false end
@@ -4194,38 +4194,53 @@ Ex.autoCounter = false
 Ex.netOwnerLock = false
 
 -- 頭上完全固定
+local HEADFIX_NAMES = { "Snowball", "Banana", "Pallet", "StickyPart", "Shuriken", "Kunai", "ragdoll" }
+function Ex.isHeadFixItem(inst)
+    if not inst then return false end
+    local name = inst.Name:lower()
+    for _, n in ipairs(HEADFIX_NAMES) do
+        if name:find(n:lower()) then return true end
+    end
+    return false
+end
+function Ex.attachHeadFix(item)
+    local head = plr.Character and plr.Character:FindFirstChild("Head")
+    if not head then return end
+    local part = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
+    if not part then return end
+    if (part.Position - head.Position).Magnitude > 60 then return end
+    local parent = part.Parent
+    if parent and parent.Name == plr.Name .. "SpawnedInToys" then return end
+    if Ex.headFixItems[part] then return end
+    Ex.headFixItems[part] = true
+    task.spawn(function()
+        while Ex.headFix and part and part.Parent do
+            local h = plr.Character and plr.Character:FindFirstChild("Head")
+            if not h then break end
+            pcall(function()
+                part.CFrame = h.CFrame * CFrame.new(0, 3, 0)
+                part.AssemblyLinearVelocity = Vector3.zero
+                part.AssemblyAngularVelocity = Vector3.zero
+                part.CanCollide = false
+                part.CanTouch = false
+                part.CanQuery = false
+                refreshRemotes()
+                if SetNetOwner then SetNetOwner:FireServer(part, part.CFrame) end
+            end)
+            RunService.Heartbeat:Wait()
+        end
+        Ex.headFixItems[part] = nil
+    end)
+end
 function Ex.startHeadFix()
     if Ex.headFix then return end
     Ex.headFix = true
-    Notify("頭上空上固定", "有効", 2)
+    Notify("頭上固定", "有効", 2)
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if Ex.isHeadFixItem(obj) then Ex.attachHeadFix(obj) end
+    end
     Ex.headFixCon = Workspace.ChildAdded:Connect(function(c)
-        if not Ex.headFix then return end
-        if not c or not c:IsA("BasePart") then return end
-        local name = c.Name
-        if not (name == "Snowball" or name == "Banana" or name == "Pallet" or name == "StickyPart" or name == "Shuriken" or name == "Kunai") then return end
-        local head = plr.Character and plr.Character:FindFirstChild("Head")
-        if not head then return end
-        if (c.Position - head.Position).Magnitude > 60 then return end
-        local parent = c.Parent
-        if parent and parent.Name == plr.Name .. "SpawnedInToys" then return end
-        Ex.headFixItems[c] = true
-        task.spawn(function()
-            while Ex.headFix and c and c.Parent do
-                local h = plr.Character and plr.Character:FindFirstChild("Head")
-                if h then
-                    pcall(function()
-                        c.CFrame = h.CFrame * CFrame.new(0, 3, 0)
-                        c.AssemblyLinearVelocity = Vector3.zero
-                        c.AssemblyAngularVelocity = Vector3.zero
-                        c.CanCollide = false
-                        refreshRemotes()
-                        if SetNetOwner then SetNetOwner:FireServer(c, c.CFrame) end
-                    end)
-                end
-                task.wait()
-            end
-            Ex.headFixItems[c] = nil
-        end)
+        if Ex.headFix and Ex.isHeadFixItem(c) then Ex.attachHeadFix(c) end
     end)
 end
 function Ex.stopHeadFix()
