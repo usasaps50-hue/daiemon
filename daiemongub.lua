@@ -4366,12 +4366,6 @@ function Ex.isHeadFixItem(inst)
     if not parentName:find(plr.Name) then return true end
     return false
 end
-    local name = inst.Name:lower()
-    for _, n in ipairs(HEADFIX_NAMES) do
-        if name:find(n:lower()) then return true end
-    end
-    return false
-end
 function Ex.attachHeadFix(item)
     local head = plr.Character and plr.Character:FindFirstChild("Head")
     if not head then return end
@@ -4488,9 +4482,6 @@ function Ex.stopHeadFix()
     Ex.headFixCon = nil
     Ex.headFixItems = {}
     Notify("頭上固定", "無効", 2)
-end
-    Ex.headFixItems = {}
-    Notify("頭上空上固定", "無効", 2)
 end
 
 -- Loop Kill 1 (旧LoopKill、処理変更なし)
