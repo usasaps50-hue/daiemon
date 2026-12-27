@@ -4720,6 +4720,18 @@ local function MakeUI()
         end,
     })
     PeopleGroup:AddLabel("状態: 待機中")
+    local logLabels = {}
+    for i = 1, 5 do
+        logLabels[i] = PeopleGroup:AddLabel("-")
+    end
+    Ex.updateVictimLog = function()
+        for i = 1, 5 do
+            local entry = Ex.victimLog[i]
+            if entry and logLabels[i] and logLabels[i].SetText then
+                pcall(function() logLabels[i]:SetText(entry) end)
+            end
+        end
+    end
     PeopleGroup:AddToggle("ThirdPerson", { Text = "Third Person", Default = false, Callback = function(v) ToggleThirdPerson(v) end })
     PeopleGroup:AddToggle("PCLD", { Text = "PCLD表示", Default = false, Callback = function(v) if v then Ex.startPCLD() else Ex.stopPCLD() end end })
     PeopleGroup:AddToggle("StickyEsp", { Text = "張り付き表示", Default = false, Callback = function(v) if v then Ex.startStickyEsp() else Ex.stopStickyEsp() end end })
@@ -5789,7 +5801,7 @@ task.spawn(function()
                     attacker = owner.Value
                 end
                 local msg = attacker and ("掴まれた: " .. attacker) or "掴まれた"
-                table.insert(Ex.victimLog, 1, msg)
+                table.insert(Ex.victimLog, 1, msg); if Ex.updateVictimLog then Ex.updateVictimLog() end
                 if #Ex.victimLog > 10 then table.remove(Ex.victimLog) end
                 Notify("被害", msg, 3)
             end
@@ -5802,7 +5814,7 @@ task.spawn(function()
                     killer = owner.Value
                 end
                 local msg = killer and ("キルされた: " .. killer) or "キルされた"
-                table.insert(Ex.victimLog, 1, msg)
+                table.insert(Ex.victimLog, 1, msg); if Ex.updateVictimLog then Ex.updateVictimLog() end
                 if #Ex.victimLog > 10 then table.remove(Ex.victimLog) end
                 Notify("被害", msg, 3)
             end
