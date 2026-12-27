@@ -4706,6 +4706,12 @@ local function MakeUI()
     DefGroup:AddToggle("HeadFix", { Text = "頭上完全固定", Default = false, Callback = function(v) if v then Ex.startHeadFix() else Ex.stopHeadFix() end end })
     DefGroup:AddToggle("AntiLimbKill", { Text = "モギ取り対策", Default = false, Callback = function(v) if v then Ex.startAntiLimbKill() else Ex.stopAntiLimbKill() end end })
     DefGroup:AddToggle("AntiLag", { Text = "Anti-Lag", Default = false, Callback = function(v) ToggleAntiLag(v) end })
+    DefGroup:AddToggle("AntiKillEnhanced", { Text = "Anti-Kill強化", Default = false, Callback = function(v) if v then Ex.startAntiKillEnhanced() else Ex.stopAntiKillEnhanced() end end })
+    DefGroup:AddToggle("AntiRagdollFull", { Text = "Anti Ragdoll完全", Default = false, Callback = function(v) if v then Ex.startAntiRagdollFull() else Ex.stopAntiRagdollFull() end end })
+    DefGroup:AddToggle("AntiKickFull", { Text = "Anti Kick強化", Default = false, Callback = function(v) if v then Ex.startAntiKickFull() else Ex.stopAntiKickFull() end end })
+    DefGroup:AddToggle("AntiGrabIndep", { Text = "Anti Grab独立", Default = false, Callback = function(v) if v then Ex.startAntiGrabIndep() else Ex.stopAntiGrabIndep() end end })
+    DefGroup:AddToggle("AntiVoid", { Text = "Anti Void/Fling", Default = false, Callback = function(v) if v then Ex.startAntiVoid() else Ex.stopAntiVoid() end end })
+    DefGroup:AddToggle("AntiLimbKillFull", { Text = "Anti モギ取り強化", Default = false, Callback = function(v) if v then Ex.startAntiLimbKillFull() else Ex.stopAntiLimbKillFull() end end })
 
     -- 反撃
     local FightGroup = Tabs.Fight:AddLeftGroupbox("反撃")
@@ -4926,3 +4932,236 @@ Ex.apis.antiKickStrong = {
     Get = function() return Ex.antiKickStrong end,
     Set = function(v) if v then Ex.startAntiKickStrong() else Ex.stopAntiKickStrong() end end,
 }
+
+-- ==================== Anti Features Enhancement ====================
+
+-- 修正1: アンチキル強化
+function Ex.startAntiKillEnhanced()
+    if Ex.antiKillEnhanced then return end
+    Ex.antiKillEnhanced = true
+    if Ex.silenceLoops then Ex.silenceLoops("antiKill") end
+    Notify("Anti-Kill強化", "有効", 2)
+    local char = plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if hum then
+        Ex.antiKillCon = hum:GetPropertyChangedSignal("Health"):Connect(function()
+            if hum.Health < hum.MaxHealth then
+                hum.Health = hum.MaxHealth
+            end
+        end)
+    end
+    Ex.antiKillHb = RunService.Heartbeat:Connect(function()
+        if not Ex.antiKillEnhanced then return end
+        local c = plr.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r then return end
+        h:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+        h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+        local held = c:FindFirstChild("IsHeld")
+        if held and held.Value == true then
+            pcall(function() if Struggle then Struggle:FireServer() end end)
+            pcall(function() if RagdollRemote then RagdollRemote:FireServer(r, 0.11) end end)
+            r.AssemblyLinearVelocity = Vector3.zero
+        end
+        if r.AssemblyLinearVelocity.Magnitude > 150 then
+            r.AssemblyLinearVelocity = Vector3.zero
+            if Ex.antiKillSafe then r.CFrame = Ex.antiKillSafe end
+            Notify("Anti Kill", "危険検知→復帰", 1)
+        end
+        if r.Position.Y < -120 then
+            if Ex.antiKillSafe then r.CFrame = Ex.antiKillSafe end
+            Notify("Anti Kill", "危険検知→復帰", 1)
+        end
+        if h.Health <= 0 then
+            h.Health = h.MaxHealth
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        if not Ex.antiKillSafe or (r.Position - Ex.antiKillSafe.Position).Magnitude < 50 then
+            Ex.antiKillSafe = r.CFrame
+        end
+    end)
+end
+
+function Ex.stopAntiKillEnhanced()
+    Ex.antiKillEnhanced = false
+    if Ex.antiKillCon then pcall(function() Ex.antiKillCon:Disconnect() end) Ex.antiKillCon = nil end
+    if Ex.antiKillHb then pcall(function() Ex.antiKillHb:Disconnect() end) Ex.antiKillHb = nil end
+    Notify("Anti-Kill強化", "無効", 2)
+end
+
+-- 修正2: アンチラグドール完全版
+function Ex.startAntiRagdollFull()
+    if Ex.antiRagdollFull then return end
+    Ex.antiRagdollFull = true
+    Notify("Anti Ragdoll完全", "有効", 2)
+    Ex.antiRagdollHb = RunService.Heartbeat:Connect(function()
+        if not Ex.antiRagdollFull then return end
+        local c = plr.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r then return end
+        local rag = c:FindFirstChild("Ragdolled")
+        local isRag = (rag and rag.Value) or h:GetState() == Enum.HumanoidStateType.Physics or h.PlatformStand
+        if isRag then
+            h.PlatformStand = false
+            h.Sit = false
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+            r.AssemblyLinearVelocity = Vector3.zero
+            pcall(function() if RagdollRemote then RagdollRemote:FireServer(r, 0) end end)
+            pcall(function() if Struggle then Struggle:FireServer() end end)
+        else
+            Ex.ragdollSafe = r.CFrame
+        end
+    end)
+end
+
+function Ex.stopAntiRagdollFull()
+    Ex.antiRagdollFull = false
+    if Ex.antiRagdollHb then pcall(function() Ex.antiRagdollHb:Disconnect() end) Ex.antiRagdollHb = nil end
+    Notify("Anti Ragdoll完全", "無効", 2)
+end
+
+-- 修正3: アンチキック強化 (GrabParts)
+function Ex.checkGrabParts(grabModel)
+    local c = plr.Character
+    local r = c and c:FindFirstChild("HumanoidRootPart")
+    if not r then return end
+    for _, gp in ipairs(grabModel:GetDescendants()) do
+        if gp:IsA("WeldConstraint") and gp.Part1 and gp.Part1:IsDescendantOf(c) then
+            pcall(function()
+                refreshRemotes()
+                if EndGrabEarly then EndGrabEarly:FireServer(grabModel) end
+                if DestroyGrabLine then DestroyGrabLine:FireServer(gp.Part0 or r) end
+            end)
+            pcall(function() if Struggle then Struggle:FireServer() end end)
+            r.AssemblyLinearVelocity = Vector3.zero
+            local h = c:FindFirstChildOfClass("Humanoid")
+            if h then h:ChangeState(Enum.HumanoidStateType.GettingUp) end
+        end
+    end
+end
+
+function Ex.startAntiKickFull()
+    if Ex.antiKickFull then return end
+    Ex.antiKickFull = true
+    Notify("Anti Kick強化", "有効", 2)
+    for _, v in ipairs(Workspace:GetChildren()) do
+        if v.Name == "GrabParts" or v.Name == "GrabPart" or v.Name == "GrabLine" then
+            Ex.checkGrabParts(v)
+        end
+    end
+    Ex.antiKickHb = RunService.Heartbeat:Connect(function()
+        if not Ex.antiKickFull then return end
+        for _, v in ipairs(Workspace:GetChildren()) do
+            if v.Name == "GrabParts" or v.Name == "GrabPart" or v.Name == "GrabLine" then
+                Ex.checkGrabParts(v)
+            end
+        end
+    end)
+end
+
+function Ex.stopAntiKickFull()
+    Ex.antiKickFull = false
+    if Ex.antiKickHb then pcall(function() Ex.antiKickHb:Disconnect() end) Ex.antiKickHb = nil end
+    Notify("Anti Kick強化", "無効", 2)
+end
+
+-- 修正4: アンチグラブ独立
+function Ex.startAntiGrabIndep()
+    if Ex.antiGrabIndep then return end
+    Ex.antiGrabIndep = true
+    Notify("Anti Grab独立", "有効", 2)
+    Ex.antiGrabHb = RunService.Heartbeat:Connect(function()
+        if not Ex.antiGrabIndep then return end
+        local c = plr.Character
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        local held = c and c:FindFirstChild("IsHeld")
+        if held and held.Value == true and r then
+            r.AssemblyLinearVelocity = Vector3.zero
+            pcall(function() if Struggle then Struggle:FireServer() end end)
+            pcall(function() if RagdollRemote then RagdollRemote:FireServer(r, 0) end end)
+        end
+    end)
+end
+
+function Ex.stopAntiGrabIndep()
+    Ex.antiGrabIndep = false
+    if Ex.antiGrabHb then pcall(function() Ex.antiGrabHb:Disconnect() end) Ex.antiGrabHb = nil end
+    Notify("Anti Grab独立", "無効", 2)
+end
+
+-- 修正5: アンチボイド/フリング
+function Ex.startAntiVoid()
+    if Ex.antiVoid then return end
+    Ex.antiVoid = true
+    Notify("Anti Void/Fling", "有効", 2)
+    Ex.antiVoidHb = RunService.Heartbeat:Connect(function()
+        if not Ex.antiVoid then return end
+        local c = plr.Character
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        if not r then return end
+        if r.AssemblyLinearVelocity.Magnitude > 150 or r.Position.Y < -120 then
+            r.AssemblyLinearVelocity = Vector3.zero
+            if Ex.antiKillSafe then r.CFrame = Ex.antiKillSafe end
+            if h then h:ChangeState(Enum.HumanoidStateType.GettingUp) end
+        end
+    end)
+end
+
+function Ex.stopAntiVoid()
+    Ex.antiVoid = false
+    if Ex.antiVoidHb then pcall(function() Ex.antiVoidHb:Disconnect() end) Ex.antiVoidHb = nil end
+    Notify("Anti Void/Fling", "無効", 2)
+end
+
+-- 修正6: アンチモギ取り
+function Ex.startAntiLimbKillFull()
+    if Ex.antiLimbKillFull then return end
+    Ex.antiLimbKillFull = true
+    Notify("Anti モギ取り", "有効", 2)
+    Ex.antiLimbHb = RunService.Heartbeat:Connect(function()
+        if not Ex.antiLimbKillFull then return end
+        local c = plr.Character
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        if not r or not h then return end
+        for _, part in ipairs(c:GetChildren()) do
+            if part:IsA("BasePart") and part ~= r then
+                local dist = (part.Position - r.Position).Magnitude
+                if dist > 10 then
+                    part.CFrame = r.CFrame
+                end
+                local hasMotor = false
+                for _, j in ipairs(part:GetChildren()) do
+                    if j:IsA("Motor6D") or j:IsA("Weld") then hasMotor = true break end
+                end
+                if not hasMotor then
+                    local m = Instance.new("Motor6D")
+                    m.Part0 = r
+                    m.Part1 = part
+                    m.Parent = part
+                end
+            end
+        end
+        r.AssemblyLinearVelocity = Vector3.zero
+        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        pcall(function() if Struggle then Struggle:FireServer() end end)
+    end)
+end
+
+function Ex.stopAntiLimbKillFull()
+    Ex.antiLimbKillFull = false
+    if Ex.antiLimbHb then pcall(function() Ex.antiLimbHb:Disconnect() end) Ex.antiLimbHb = nil end
+    Notify("Anti モギ取り", "無効", 2)
+end
+
+-- 修正7: Ex.apis登録
+Ex.apis.antiRagdollFull = { Get = function() return Ex.antiRagdollFull end, Set = function(v) if v then Ex.startAntiRagdollFull() else Ex.stopAntiRagdollFull() end end }
+Ex.apis.antiGrabIndep = { Get = function() return Ex.antiGrabIndep end, Set = function(v) if v then Ex.startAntiGrabIndep() else Ex.stopAntiGrabIndep() end end }
+Ex.apis.antiVoid = { Get = function() return Ex.antiVoid end, Set = function(v) if v then Ex.startAntiVoid() else Ex.stopAntiVoid() end end }
+Ex.apis.antiLimbKillFull = { Get = function() return Ex.antiLimbKillFull end, Set = function(v) if v then Ex.startAntiLimbKillFull() else Ex.stopAntiLimbKillFull() end end }
+Ex.apis.antiKickFull = { Get = function() return Ex.antiKickFull end, Set = function(v) if v then Ex.startAntiKickFull() else Ex.stopAntiKickFull() end end }
+Ex.apis.antiKillEnhanced = { Get = function() return Ex.antiKillEnhanced end, Set = function(v) if v then Ex.startAntiKillEnhanced() else Ex.stopAntiKillEnhanced() end end }
