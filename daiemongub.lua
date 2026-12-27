@@ -4194,9 +4194,31 @@ Ex.autoCounter = false
 Ex.netOwnerLock = false
 
 -- 頭上完全固定
-local HEADFIX_NAMES = { "Snowball", "Banana", "Pallet", "StickyPart", "Shuriken", "Kunai", "ragdoll" }
+local HEADFIX_NAMES = {
+  "Snowball", "Banana", "Pallet", "StickyPart",
+  "Shuriken", "Kunai", "ragdoll", "Sticky",
+  "AntiKick", "AntiNetOwner", "NetOwnerLock",
+  "AntiNet", "PalletLightBrown", "ragdoll_kick",
+}
 function Ex.isHeadFixItem(inst)
-    if not inst then return false end
+    if not inst or not (inst:IsA("Model") or inst:IsA("BasePart")) then return false end
+    local name = inst.Name:lower()
+    local match = false
+    for _, n in ipairs(HEADFIX_NAMES) do
+        if name:find(n:lower()) then match = true break end
+    end
+    if not match then return false end
+    if plr.Character and inst:IsDescendantOf(plr.Character) then return false end
+    local ownFolder = Workspace:FindFirstChild(plr.Name .. "SpawnedInToys")
+    if ownFolder and inst:IsDescendantOf(ownFolder) then return false end
+    local owner = inst:FindFirstChild("PartOwner", true)
+    if owner and owner:IsA("StringValue") and owner.Value ~= "" and owner.Value ~= plr.Name then
+        return true
+    end
+    local parentName = inst.Parent and inst.Parent.Name or ""
+    if not parentName:find(plr.Name) then return true end
+    return false
+end
     local name = inst.Name:lower()
     for _, n in ipairs(HEADFIX_NAMES) do
         if name:find(n:lower()) then return true end
@@ -4206,6 +4228,53 @@ end
 function Ex.attachHeadFix(item)
     local head = plr.Character and plr.Character:FindFirstChild("Head")
     if not head then return end
+    local parts = {}
+    if item:IsA("BasePart") then
+        table.insert(parts, item)
+    elseif item:IsA("Model") then
+        for _, p in ipairs(item:GetDescendants()) do
+            if p:IsA("BasePart") then table.insert(parts, p) end
+        end
+    end
+    if #parts == 0 then return end
+    local part = parts[1]
+    if (part.Position - head.Position).Magnitude > 60 then return end
+    if Ex.headFixItems[part] then return end
+    local index = 0
+    for _ in pairs(Ex.headFixItems) do index = index + 1 end
+    index = index + 1
+    Ex.headFixItems[part] = index
+    task.spawn(function()
+        while Ex.headFix and part and part.Parent do
+            local h = plr.Character and plr.Character:FindFirstChild("Head")
+            if not h then break end
+            local offset = Vector3.new((index - 1) * 3, 0, 0)
+            pcall(function()
+                for _, p in ipairs(parts) do
+                    if p and p.Parent then
+                        p.CFrame = h.CFrame * CFrame.new(0, 3, 0) * CFrame.new(offset)
+                        p.AssemblyLinearVelocity = Vector3.zero
+                        p.AssemblyAngularVelocity = Vector3.zero
+                        p.CanCollide = false
+                        p.CanTouch = false
+                        p.CanQuery = false
+                        refreshRemotes()
+                        if SetNetOwner then
+                            SetNetOwner:FireServer(p, p.CFrame)
+                            SetNetOwner:FireServer(p, nil)
+                        end
+                        local owner = p:FindFirstChild("PartOwner")
+                        if owner and owner:IsA("StringValue") and owner.Value ~= plr.Name then
+                            owner.Value = plr.Name
+                        end
+                    end
+                end
+            end)
+            RunService.Heartbeat:Wait()
+        end
+        Ex.headFixItems[part] = nil
+    end)
+end
     local part = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
     if not part then return end
     if (part.Position - head.Position).Magnitude > 60 then return end
@@ -4236,6 +4305,23 @@ function Ex.startHeadFix()
     if Ex.headFix then return end
     Ex.headFix = true
     Notify("頭上固定", "有効", 2)
+    Ex.headFixCon = {}
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if Ex.isHeadFixItem(obj) then Ex.attachHeadFix(obj) end
+    end
+    table.insert(Ex.headFixCon, Workspace.ChildAdded:Connect(function(c)
+        if Ex.headFix and Ex.isHeadFixItem(c) then
+            task.defer(function() Ex.attachHeadFix(c) end)
+        end
+    end))
+    table.insert(Ex.headFixCon, Workspace.DescendantAdded:Connect(function(c)
+        if Ex.headFix and Ex.isHeadFixItem(c) then
+            task.defer(function() Ex.attachHeadFix(c) end)
+        end
+    end))
+end
+    Ex.headFix = true
+    Notify("頭上固定", "有効", 2)
     for _, obj in ipairs(Workspace:GetChildren()) do
         if Ex.isHeadFixItem(obj) then Ex.attachHeadFix(obj) end
     end
@@ -4245,7 +4331,17 @@ function Ex.startHeadFix()
 end
 function Ex.stopHeadFix()
     Ex.headFix = false
-    if Ex.headFixCon then pcall(function() Ex.headFixCon:Disconnect() end) Ex.headFixCon = nil end
+    if type(Ex.headFixCon) == "table" then
+        for _, c in ipairs(Ex.headFixCon) do
+            pcall(function() c:Disconnect() end)
+        end
+    elseif Ex.headFixCon then
+        pcall(function() Ex.headFixCon:Disconnect() end)
+    end
+    Ex.headFixCon = nil
+    Ex.headFixItems = {}
+    Notify("頭上固定", "無効", 2)
+end
     Ex.headFixItems = {}
     Notify("頭上空上固定", "無効", 2)
 end
