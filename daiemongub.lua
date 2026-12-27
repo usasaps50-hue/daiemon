@@ -4745,7 +4745,7 @@ local function MakeUI()
 
     -- 防御
     local DefGroup = Tabs.Defense:AddLeftGroupbox("防御")
-    DefGroup:AddToggle("AntiAll", { Text = "Anti All (統合)", Default = false, Callback = function(v) if v then Ex.startAntiAll() else Ex.stopAntiAll() end end })
+    DefGroup:AddToggle("AntiAll", { Text = "Anti All (統合)", Default = false, Callback = function(v) if v then Ex.startAntiAllFull() else Ex.stopAntiAllFull() end end })
     DefGroup:AddToggle("HeadFix", { Text = "頭上固定", Default = false, Callback = function(v) if v then Ex.startHeadFix() else Ex.stopHeadFix() end end })
     DefGroup:AddToggle("AntiKickStrong", { Text = "アンチキック強化", Default = false, Callback = function(v) if v then Ex.startAntiKickStrong() else Ex.stopAntiKickStrong() end end })
     DefGroup:AddToggle("AntiLag", { Text = "Anti-Lag", Default = false, Callback = function(v) ToggleAntiLag(v) end })
@@ -5652,3 +5652,118 @@ Ex.apis.antiAll = {
     Set = function(v) if v then Ex.startAntiAll() else Ex.stopAntiAll() end end,
 }
 S.AntiAll = Ex.stopAntiAll
+
+-- ==================== Anti All 強化 (pastes.dev統合) ====================
+function Ex.startAntiAllFull()
+    if Ex.antiAllFull then return end
+    Ex.antiAllFull = true
+    Notify("Anti All", "有効 (フル)", 2)
+    -- AntiVoid
+    if not Ex.originalVoidHeight then
+        Ex.originalVoidHeight = Workspace.FallenPartsDestroyHeight
+    end
+    Workspace.FallenPartsDestroyHeight = -1e95
+    local char = plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        Ex.antiAllFullHealthCon = hum:GetPropertyChangedSignal("Health"):Connect(function()
+            if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+        end)
+    end
+    Ex.antiAllFullCon = RunService.Heartbeat:Connect(function()
+        if not Ex.antiAllFull then return end
+        local c = plr.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r then return end
+        -- Dead/Physics無効
+        h:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+        h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+        -- IsHeld
+        local held = c:FindFirstChild("IsHeld")
+        if held and held.Value then
+            r.AssemblyLinearVelocity = Vector3.zero
+            pcall(function() if Struggle then Struggle:FireServer() end end)
+            pcall(function() if RagdollRemote then RagdollRemote:FireServer(r, 0) end end)
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        -- Ragdoll
+        local rag = c:FindFirstChild("Ragdolled")
+        if (rag and rag.Value) or h:GetState() == Enum.HumanoidStateType.Physics or h.PlatformStand then
+            h.PlatformStand = false
+            h.Sit = false
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+            r.AssemblyLinearVelocity = Vector3.zero
+            pcall(function() if RagdollRemote then RagdollRemote:FireServer(r, 0) end end)
+        end
+        -- Sit without seat
+        if h.Sit and not h.SeatPart then h.Sit = false end
+        -- 速度/Y
+        if r.AssemblyLinearVelocity.Magnitude > 150 or r.Position.Y < -120 then
+            r.AssemblyLinearVelocity = Vector3.zero
+            if Ex.antiKillSafe then r.CFrame = Ex.antiKillSafe end
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        -- Health
+        if h.Health <= 0 then
+            h.Health = h.MaxHealth
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        -- 安全時のみ更新
+        local vel = r.AssemblyLinearVelocity
+        if r.Position.Y > -40 and vel.Magnitude < 70 and vel.Y < 5 and h.Health >= h.MaxHealth then
+            Ex.antiKillSafe = r.CFrame
+        end
+        -- AntiBurn
+        for _, v in ipairs(r:GetChildren()) do
+            if v.Name == "FireLight" or v.Name == "FireParticleEmitter" or v.Name == "Fire" then
+                v:Destroy()
+            end
+        end
+        -- GrabParts
+        for _, v in ipairs(Workspace:GetChildren()) do
+            if v.Name == "GrabParts" or v.Name == "GrabPart" or v.Name == "GrabLine" then
+                for _, gp in ipairs(v:GetDescendants()) do
+                    if gp:IsA("WeldConstraint") and gp.Part1 and gp.Part1:IsDescendantOf(c) then
+                        pcall(function()
+                            refreshRemotes()
+                            if EndGrabEarly then EndGrabEarly:FireServer(v) end
+                            if DestroyGrabLine then DestroyGrabLine:FireServer(gp.Part0 or r) end
+                        end)
+                        r.AssemblyLinearVelocity = Vector3.zero
+                        h:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    end
+                end
+            end
+        end
+    end)
+    -- AntiExplosion
+    Ex.antiExplosionCon = Workspace.ChildAdded:Connect(function(model)
+        if not Ex.antiAllFull then return end
+        pcall(function()
+            local r = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+            if model.Name == "Part" and r and (model.Position - r.Position).Magnitude <= 20 then
+                r.Anchored = true
+                task.wait(0.01)
+                if r then r.Anchored = false end
+            end
+        end)
+    end)
+end
+
+function Ex.stopAntiAllFull()
+    Ex.antiAllFull = false
+    if Ex.antiAllFullCon then pcall(function() Ex.antiAllFullCon:Disconnect() end) Ex.antiAllFullCon = nil end
+    if Ex.antiAllFullHealthCon then pcall(function() Ex.antiAllFullHealthCon:Disconnect() end) Ex.antiAllFullHealthCon = nil end
+    if Ex.antiExplosionCon then pcall(function() Ex.antiExplosionCon:Disconnect() end) Ex.antiExplosionCon = nil end
+    if Ex.originalVoidHeight then
+        Workspace.FallenPartsDestroyHeight = Ex.originalVoidHeight
+    end
+    Notify("Anti All", "無効", 2)
+end
+
+Ex.apis.antiAllFull = {
+    Get = function() return Ex.antiAllFull end,
+    Set = function(v) if v then Ex.startAntiAllFull() else Ex.stopAntiAllFull() end end,
+}
+S.AntiAllFull = Ex.stopAntiAllFull
