@@ -4731,6 +4731,7 @@ local function MakeUI()
     KickGroup:AddToggle("Ark", { Text = "Arkadia Blob Kick", Default = false, Callback = function(v) if v then Ex.startArk() else Ex.stopArk() end end })
     KickGroup:AddToggle("KillKick", { Text = "キルキック", Default = false, Callback = function(v) if v then Ex.startKillKick() else Ex.stopKillKick() end end })
     KickGroup:AddToggle("BlobDisable", { Text = "ブロブマン無効化", Default = false, Callback = function(v) if v then Ex.startBlobDisable() else Ex.stopBlobDisable() end end })
+    KickGroup:AddToggle("PcldLock", { Text = "PCLDロック", Default = false, Callback = function(v) if v then Ex.startPcldLock() else Ex.stopPcldLock() end end })
     KickGroup:AddToggle("KickGrab", { Text = "Kick Grab", Default = false, Callback = function(v) if v then Ex.startKickGrab() else Ex.stopKickGrab() end end })
 
     -- キル
@@ -5491,3 +5492,74 @@ Ex.apis.blobDisable = {
     Set = function(v) if v then Ex.startBlobDisable() else Ex.stopBlobDisable() end end,
 }
 S.BlobDisable = Ex.stopBlobDisable
+
+-- ==================== PCLD Lock (現行仕様対応) ====================
+Ex.pcldLock = false
+Ex.pcldLockCon = nil
+Ex.pcldCache = {}
+
+function Ex.findPCLD(target)
+    local tRoot = target and target.Character and target.Character:FindFirstChild("HumanoidRootPart")
+    if not tRoot then return nil end
+    local closest, closestDist = nil, 60
+    for _, v in ipairs(Workspace:GetDescendants()) do
+        if v:IsA("BasePart") and (v.Name == "PlayerCharacterLocationDetector" or v.Name:find("PCLD")) then
+            local dist = (v.Position - tRoot.Position).Magnitude
+            if dist < closestDist then
+                closest = v
+                closestDist = dist
+            end
+        end
+    end
+    return closest
+end
+
+function Ex.lockPCLD(pcld, lockPos)
+    if not pcld then return end
+    pcall(function()
+        pcld.CFrame = CFrame.new(lockPos or Vector3.new(0, 500, 0))
+        pcld.AssemblyLinearVelocity = Vector3.zero
+        pcld.AssemblyAngularVelocity = Vector3.zero
+        refreshRemotes()
+        if SetNetOwner then
+            for _ = 1, 5 do
+                SetNetOwner:FireServer(pcld, pcld.CFrame)
+            end
+        end
+    end)
+end
+
+function Ex.startPcldLock()
+    if Ex.pcldLock then return end
+    Ex.pcldLock = true
+    Notify("PCLD Lock", "有効", 2)
+    Ex.pcldLockCon = RunService.Heartbeat:Connect(function()
+        if not Ex.pcldLock then return end
+        local target = selectedPlayer
+        local pcld = Ex.findPCLD(target)
+        if pcld then
+            Ex.lockPCLD(pcld, Vector3.new(0, 500, 0))
+        end
+        -- 全PCLDもスキャン
+        for _, v in ipairs(Workspace:GetDescendants()) do
+            if v:IsA("BasePart") and (v.Name == "PlayerCharacterLocationDetector" or v.Name:find("PCLD")) then
+                Ex.lockPCLD(v, Vector3.new(0, 500, 0))
+            end
+        end
+    end)
+end
+
+function Ex.stopPcldLock()
+    Ex.pcldLock = false
+    if Ex.pcldLockCon then
+        pcall(function() Ex.pcldLockCon:Disconnect() end)
+        Ex.pcldLockCon = nil
+    end
+    Notify("PCLD Lock", "無効", 2)
+end
+
+Ex.apis.pcldLock = {
+    Get = function() return Ex.pcldLock end,
+    Set = function(v) if v then Ex.startPcldLock() else Ex.stopPcldLock() end end,
+}
+S.PcldLock = Ex.stopPcldLock
