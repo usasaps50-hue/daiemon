@@ -597,15 +597,16 @@ end
 -- ==================== 追加キック / キル ====================
 
 function Ex.silenceLoops(except)
+    local PROTECTED = { antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true, antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true }
     if except ~= "blob" then Ex.blob = false end
     if except ~= "kill1" then Ex.kill1 = false end
     if except ~= "kill2" then Ex.kill2 = false end
     if except ~= "spam" then Ex.spam = false end
     if except ~= "killKick" then Ex.killKick = false end
     for name, api in pairs(Ex.apis) do
-        if name ~= except then
+        if name ~= except and not PROTECTED[name] then
             pcall(function()
-                if api.Get() then api.Set(false) end
+                if api.Get and api.Get() then api.Set(false) end
             end)
         end
     end
@@ -1670,7 +1671,10 @@ function Ex.startAntiBK()
             local hum = char and char:FindFirstChildOfClass("Humanoid")
             local hrp = char and char:FindFirstChild("HumanoidRootPart")
             if hum and hrp and hum.Health > 0 then
-                hum.Sit = true
+                local seat = hum.SeatPart
+                if seat and seat.Parent and seat.Parent.Name == "CreatureBlobman" then
+                    hum.Sit = true
+                end
                 hum:ChangeState(Enum.HumanoidStateType.Running)
                 local cam = Workspace.CurrentCamera
                 if cam then
@@ -4688,7 +4692,7 @@ local function MakeUI()
 
     -- 人選
     local PeopleGroup = Tabs.People:AddLeftGroupbox("表示")
-    PeopleGroup:AddToggle("ThirdPerson", { Text = "Third Person", Default = false, Callback = function(v) end })
+    PeopleGroup:AddToggle("ThirdPerson", { Text = "Third Person", Default = false, Callback = function(v) ToggleThirdPerson(v) end })
     PeopleGroup:AddToggle("PCLD", { Text = "PCLD表示", Default = false, Callback = function(v) if v then Ex.startPCLD() else Ex.stopPCLD() end end })
     PeopleGroup:AddToggle("StickyEsp", { Text = "張り付き表示", Default = false, Callback = function(v) if v then Ex.startStickyEsp() else Ex.stopStickyEsp() end end })
     PeopleGroup:AddToggle("Pose", { Text = "ポーズ", Default = false, Callback = function(v) if v then Ex.startPose() else Ex.stopPose() end end })
@@ -5278,3 +5282,55 @@ Ex.apis.fastGrab = {
     Set = function(v) if v then Ex.startFastGrab() else Ex.stopFastGrab() end end,
 }
 S.FastGrab = Ex.stopFastGrab
+
+-- ==================== Recover Lock ====================
+Ex.recoverLock = 0
+function Ex.canRecover()
+    if tick() - Ex.recoverLock < 0.05 then return false end
+    Ex.recoverLock = tick()
+    return true
+end
+
+-- Fix antiKillSafe update conditions
+local _oldStartAntiKillEnhanced = Ex.startAntiKillEnhanced
+function Ex.startAntiKillEnhanced()
+    if Ex.antiKillEnhanced then return end
+    Ex.antiKillEnhanced = true
+    Notify("Anti-Kill強化", "有効", 2)
+    local char = plr.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    if hum then
+        Ex.antiKillCon = hum:GetPropertyChangedSignal("Health"):Connect(function()
+            if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
+        end)
+    end
+    Ex.antiKillHb = RunService.Heartbeat:Connect(function()
+        if not Ex.antiKillEnhanced then return end
+        local c = plr.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r then return end
+        h:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+        h:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+        local held = c:FindFirstChild("IsHeld")
+        local vel = r.AssemblyLinearVelocity
+        local danger = (held and held.Value) or vel.Magnitude > 150 or r.Position.Y < -120
+        if danger and Ex.canRecover() then
+            if Ex.antiKillSafe then r.CFrame = Ex.antiKillSafe end
+            r.AssemblyLinearVelocity = Vector3.zero
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+            Notify("Anti Kill", "危険検知→復帰", 1)
+        end
+        if h.Health <= 0 then
+            h.Health = h.MaxHealth
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+        -- 安全なときだけ antiKillSafe を更新
+        if r.Position.Y > -40 and vel.Magnitude < 70 and vel.Y < 5 and h.Health >= h.MaxHealth then
+            local seat = h.SeatPart
+            if not seat or (seat.Parent and seat.Parent.Name ~= "CreatureBlobman") then
+                Ex.antiKillSafe = r.CFrame
+            end
+        end
+    end)
+end
