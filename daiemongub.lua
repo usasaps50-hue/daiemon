@@ -4718,6 +4718,7 @@ local function MakeUI()
     KickGroup:AddToggle("KickSpam", { Text = "Kick Spam", Default = false, Callback = function(v) if v then Ex.startSpamKick() else Ex.stopSpamKick() end end })
     KickGroup:AddToggle("Ark", { Text = "Arkadia Blob Kick", Default = false, Callback = function(v) if v then Ex.startArk() else Ex.stopArk() end end })
     KickGroup:AddToggle("KillKick", { Text = "キルキック", Default = false, Callback = function(v) if v then Ex.startKillKick() else Ex.stopKillKick() end end })
+    KickGroup:AddToggle("BlobDisable", { Text = "ブロブマン無効化", Default = false, Callback = function(v) if v then Ex.startBlobDisable() else Ex.stopBlobDisable() end end })
     KickGroup:AddToggle("KickGrab", { Text = "Kick Grab", Default = false, Callback = function(v) if v then Ex.startKickGrab() else Ex.stopKickGrab() end end })
 
     -- キル
@@ -5349,3 +5350,138 @@ function Ex.startAntiKillEnhanced()
         end
     end)
 end
+
+-- ==================== Blobman Disable ====================
+-- 注意: クライアント側のDestroyは相手に同期されないため、継続監視で都度破壊する方式
+Ex.blobDisable = false
+Ex.blobDisableCon = nil
+Ex.blobDisableInterval = 0.3
+Ex.blobDisableLast = 0
+
+function Ex.isBlobmanModel(inst)
+    if not inst or not inst:IsA("Model") then return false end
+    if inst.Name == "CreatureBlobman" then return true end
+    if inst.Name:find("Blobman") then return true end
+    return false
+end
+
+function Ex.getBlobmanOwner(blob)
+    local parent = blob.Parent
+    if not parent then return nil end
+    local ownerName = parent.Name:match("^(.+)SpawnedInToys$")
+    if ownerName then return Players:FindFirstChild(ownerName) end
+    local pv = blob:FindFirstChild("PlayerValue")
+    if pv and pv:IsA("StringValue") then return Players:FindFirstChild(pv.Value) end
+    return nil
+end
+
+function Ex.dismountAndDestroyBlobman(blob)
+    if not blob or not blob.Parent then return false end
+    local owner = Ex.getBlobmanOwner(blob)
+    if owner == plr then return false end
+    pcall(function()
+        local seat = blob:FindFirstChild("VehicleSeat") or blob:FindFirstChildOfClass("Seat")
+        if seat and seat.Occupant then
+            local hum = seat.Occupant.Parent and seat.Occupant.Parent:FindFirstChildOfClass("Humanoid")
+            if hum then
+                hum.Sit = false
+                hum.PlatformStand = false
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                local hrp = hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart")
+                if hrp then
+                    hrp.AssemblyLinearVelocity = Vector3.zero
+                    hrp.AssemblyAngularVelocity = Vector3.zero
+                end
+            end
+        end
+    end)
+    pcall(function()
+        local scriptObj = blob:FindFirstChild("BlobmanSeatAndOwnerScript")
+        if scriptObj then
+            local CD = scriptObj:FindFirstChild("CreatureDrop")
+            if CD then
+                for _, side in ipairs({ "Left", "Right" }) do
+                    local det = blob:FindFirstChild(side .. "Detector")
+                    local weld = det and (det:FindFirstChild(side .. "Weld") or det:FindFirstChildWhichIsA("Weld"))
+                    if weld then CD:FireServer(weld) end
+                end
+            end
+        end
+    end)
+    pcall(function()
+        refreshRemotes()
+        if SetNetOwner then
+            for _, part in ipairs(blob:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    SetNetOwner:FireServer(part, part.CFrame)
+                end
+            end
+        end
+    end)
+    pcall(function()
+        refreshRemotes()
+        if DestroyToy then DestroyToy:FireServer(blob) end
+    end)
+    pcall(function() blob:Destroy() end)
+    return true
+end
+
+function Ex.scanAndDisableBlobmans()
+    local count = 0
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if obj:IsA("Folder") and obj.Name:find("SpawnedInToys$") then
+            for _, child in ipairs(obj:GetChildren()) do
+                if Ex.isBlobmanModel(child) and Ex.dismountAndDestroyBlobman(child) then
+                    count = count + 1
+                end
+            end
+        end
+    end
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if Ex.isBlobmanModel(obj) and Ex.dismountAndDestroyBlobman(obj) then
+            count = count + 1
+        end
+    end
+    local plotItems = Workspace:FindFirstChild("PlotItems")
+    if plotItems then
+        for _, plot in ipairs(plotItems:GetChildren()) do
+            for _, child in ipairs(plot:GetChildren()) do
+                if Ex.isBlobmanModel(child) and Ex.dismountAndDestroyBlobman(child) then
+                    count = count + 1
+                end
+            end
+        end
+    end
+    return count
+end
+
+function Ex.startBlobDisable()
+    if Ex.blobDisable then return end
+    Ex.blobDisable = true
+    Notify("Blobman Disable", "有効", 2)
+    local n = Ex.scanAndDisableBlobmans()
+    if n > 0 then Notify("Blobman Disable", n .. "体を無効化", 2) end
+    Ex.blobDisableCon = RunService.Heartbeat:Connect(function()
+        if not Ex.blobDisable then return end
+        local now = tick()
+        if now - Ex.blobDisableLast < Ex.blobDisableInterval then return end
+        Ex.blobDisableLast = now
+        local c = Ex.scanAndDisableBlobmans()
+        if c > 0 then Notify("Blobman Disable", c .. "体を無効化", 1) end
+    end)
+end
+
+function Ex.stopBlobDisable()
+    Ex.blobDisable = false
+    if Ex.blobDisableCon then
+        pcall(function() Ex.blobDisableCon:Disconnect() end)
+        Ex.blobDisableCon = nil
+    end
+    Notify("Blobman Disable", "無効", 2)
+end
+
+Ex.apis.blobDisable = {
+    Get = function() return Ex.blobDisable end,
+    Set = function(v) if v then Ex.startBlobDisable() else Ex.stopBlobDisable() end end,
+}
+S.BlobDisable = Ex.stopBlobDisable
