@@ -4756,6 +4756,13 @@ local function MakeUI()
     HvHGroup:AddToggle("AutoCounter", { Text = "Auto Counter", Default = false, Callback = function(v) if v then Ex.startAutoCounter() else Ex.stopAutoCounter() end end })
     HvHGroup:AddToggle("NetOwnerLock", { Text = "NetOwner Lock", Default = false, Callback = function(v) if v then Ex.startNetOwnerLock() else Ex.stopNetOwnerLock() end end })
 
+    local HvHDefGroup = Tabs.HvH:AddRightGroupbox("HvH防御")
+    HvHDefGroup:AddToggle("AntiRagdoll", { Text = "アンチラグドール", Default = false, Callback = function(v) if Ex.apis.antiRagdollFull then Ex.apis.antiRagdollFull.Set(v) end end })
+    HvHDefGroup:AddToggle("AntiGrab", { Text = "アンチグラブ", Default = false, Callback = function(v) if Ex.apis.antiGrabIndep then Ex.apis.antiGrabIndep.Set(v) end end })
+    HvHDefGroup:AddToggle("AntiVoid", { Text = "アンチボイド", Default = false, Callback = function(v) if Ex.apis.antiVoid then Ex.apis.antiVoid.Set(v) end end })
+    HvHDefGroup:AddToggle("AntiLimbKill", { Text = "アンチモギ取り", Default = false, Callback = function(v) if Ex.apis.antiLimbKillFull then Ex.apis.antiLimbKillFull.Set(v) end end })
+    HvHDefGroup:AddToggle("AntiKick", { Text = "アンチキック", Default = false, Callback = function(v) if Ex.apis.antiKickFull then Ex.apis.antiKickFull.Set(v) end end })
+
     ThemeManager:SetLibrary(Library)
     SaveManager:SetLibrary(Library)
     SaveManager:IgnoreThemeSettings()
@@ -5176,3 +5183,14 @@ Ex.apis.antiVoid = { Get = function() return Ex.antiVoid end, Set = function(v) 
 Ex.apis.antiLimbKillFull = { Get = function() return Ex.antiLimbKillFull end, Set = function(v) if v then Ex.startAntiLimbKillFull() else Ex.stopAntiLimbKillFull() end end }
 Ex.apis.antiKickFull = { Get = function() return Ex.antiKickFull end, Set = function(v) if v then Ex.startAntiKickFull() else Ex.stopAntiKickFull() end end }
 Ex.apis.antiKillEnhanced = { Get = function() return Ex.antiKillEnhanced end, Set = function(v) if v then Ex.startAntiKillEnhanced() else Ex.stopAntiKillEnhanced() end end }
+
+-- ==================== API Aliases ====================
+Ex.apis.antiRagdoll = Ex.apis.antiRagdollFull
+Ex.apis.antiGrab = Ex.apis.antiGrabIndep
+Ex.apis.antiLimbKill = Ex.apis.antiLimbKillFull
+Ex.apis.antiKick = Ex.apis.antiKickFull
+S.AntiRagdoll = Ex.stopAntiRagdollFull
+S.AntiGrab = Ex.stopAntiGrabIndep
+S.AntiVoid = Ex.stopAntiVoid
+S.AntiLimbKill = Ex.stopAntiLimbKillFull
+S.AntiKick = Ex.stopAntiKickFull
