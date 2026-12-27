@@ -4511,6 +4511,11 @@ local function MakeUI()
     addToggle(fight, "ループキル1", Ex.startLoopKill1, Ex.stopLoopKill1)
     addToggle(fight, "アップデートループキル", Ex.startUpdateLoopKill, Ex.stopUpdateLoopKill)
     addToggle(fight, "Banana Kill", Ex.startBananaKill, Ex.stopBananaKill)
+    addToggle(fight, "モギ取りキル", Ex.startLimbKill, Ex.stopLimbKill)
+    addToggle(fight, "端固定", Ex.startEdgeLock, Ex.stopEdgeLock)
+
+    addSection(defense, "追加防御2")
+    addToggle(defense, "モギ取り対策", Ex.startAntiLimbKill, Ex.stopAntiLimbKill)
 
     addSection(fight, "HvH")
     addToggle(fight, "HvH Grab", Ex.startHvhGrab, Ex.stopHvhGrab)
@@ -5068,3 +5073,160 @@ function Ex.stopUpdateLoopKill()
     Notify("アップデートループキル", "停止", 2)
 end
 S.UpdateLoopKill = Ex.stopUpdateLoopKill
+
+-- ==================== LimbKill / AntiLimbKill / EdgeLock ====================
+Ex.limbKill = false
+Ex.antiLimbKill = false
+Ex.antiLimbKillCon = nil
+Ex.edgeLock = false
+
+function Ex.startLimbKill()
+    if Ex.limbKill then return end
+    Ex.limbKill = true
+    if Ex.silenceLoops then Ex.silenceLoops("limbKill") end
+    local target = Ex.needTarget and Ex.needTarget()
+    if not target then Notify("モギ取りキル", "対象なし", 2) Ex.limbKill = false return end
+    Notify("モギ取りキル", "開始", 2)
+    task.spawn(function()
+        while Ex.limbKill and target and target.Parent do
+            local tChar = target
+            local tHum = tChar:FindFirstChildOfClass("Humanoid")
+            local tRoot = tChar:FindFirstChild("HumanoidRootPart")
+            if tHum and tRoot and tHum.Health > 0 then
+                pcall(function()
+                    tHum.BreakJointsOnDeath = false
+                    tHum.RequiresNeck = false
+                    for _, part in ipairs(tChar:GetDescendants()) do
+                        if part:IsA("BasePart") and part ~= tRoot then
+                            pcall(function() part:BreakJoints() end)
+                            part.AssemblyLinearVelocity = Vector3.zero
+                            part.AssemblyAngularVelocity = Vector3.zero
+                            local offset = (part.Position - tRoot.Position).Unit * 2
+                            part.CFrame = part.CFrame + offset
+                            refreshRemotes()
+                            if SetNetOwner then SetNetOwner:FireServer(part, part.CFrame) end
+                        end
+                    end
+                    for _, joint in ipairs(tChar:GetDescendants()) do
+                        if (joint:IsA("Motor6D") or joint:IsA("Weld") or joint:IsA("JointInstance")) and joint.Part0 ~= tRoot and joint.Part1 ~= tRoot then
+                            pcall(function() joint:Destroy() end)
+                        end
+                    end
+                    refreshRemotes()
+                    if RagdollRemote then RagdollRemote:FireServer(tRoot, 9999) end
+                    tHum:ChangeState(Enum.HumanoidStateType.Dead)
+                end)
+            end
+            task.wait(0.05)
+        end
+    end)
+end
+function Ex.stopLimbKill()
+    Ex.limbKill = false
+    Notify("モギ取りキル", "停止", 2)
+end
+S.LimbKill = Ex.stopLimbKill
+
+function Ex.startAntiLimbKill()
+    if Ex.antiLimbKill then return end
+    Ex.antiLimbKill = true
+    Notify("モギ取り対策", "有効", 2)
+    Ex.antiLimbKillCon = RunService.Heartbeat:Connect(function()
+        if not Ex.antiLimbKill then return end
+        local char = plr.Character
+        if not char then return end
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if not root or not hum then return end
+        local needFix = false
+        for _, joint in ipairs(char:GetDescendants()) do
+            if joint:IsA("Motor6D") or joint:IsA("Weld") or joint:IsA("JointInstance") then
+                if not joint.Parent or not joint.Part0 or not joint.Part1 then
+                    needFix = true
+                    break
+                end
+            end
+        end
+        for _, part in ipairs(char:GetDescendants()) do
+            if part:IsA("BasePart") and part ~= root and (part.Position - root.Position).Magnitude > 10 then
+                needFix = true
+                break
+            end
+        end
+        if needFix then
+            pcall(function()
+                for _, part in ipairs(char:GetDescendants()) do
+                    if part:IsA("BasePart") and part ~= root then
+                        part.AssemblyLinearVelocity = Vector3.zero
+                        part.AssemblyAngularVelocity = Vector3.zero
+                        part.CFrame = root.CFrame * CFrame.new(part.Position - root.Position)
+                        local weld = Instance.new("WeldConstraint")
+                        weld.Part0 = root
+                        weld.Part1 = part
+                        weld.Parent = root
+                    end
+                end
+                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                fireStruggle()
+            end)
+        end
+    end)
+end
+function Ex.stopAntiLimbKill()
+    Ex.antiLimbKill = false
+    if Ex.antiLimbKillCon then pcall(function() Ex.antiLimbKillCon:Disconnect() end) Ex.antiLimbKillCon = nil end
+    Notify("モギ取り対策", "無効", 2)
+end
+
+function Ex.startEdgeLock()
+    if Ex.edgeLock then return end
+    Ex.edgeLock = true
+    if Ex.silenceLoops then Ex.silenceLoops("edgeLock") end
+    local target = Ex.needTarget and Ex.needTarget()
+    if not target then Notify("端固定", "対象なし", 2) Ex.edgeLock = false return end
+    local edgePos = Vector3.new(5000, 500, 5000)
+    local savedCFrame = nil
+    Notify("端固定", "開始", 2)
+    task.spawn(function()
+        while Ex.edgeLock and target and target.Parent do
+            local tRoot = target:FindFirstChild("HumanoidRootPart")
+            local tHum = target:FindFirstChildOfClass("Humanoid")
+            if tRoot and tHum then
+                if not savedCFrame then savedCFrame = tRoot.CFrame end
+                pcall(function()
+                    tRoot.CFrame = CFrame.new(edgePos)
+                    tRoot.AssemblyLinearVelocity = Vector3.zero
+                    tRoot.AssemblyAngularVelocity = Vector3.zero
+                    refreshRemotes()
+                    if SetNetOwner then SetNetOwner:FireServer(tRoot, CFrame.new(edgePos)) end
+                    if DestroyGrabLine then DestroyGrabLine:FireServer(tRoot) end
+                    tHum.PlatformStand = true
+                    tHum.Sit = true
+                    tHum:ChangeState(Enum.HumanoidStateType.Physics)
+                end)
+            end
+            task.wait(0.02)
+        end
+        if savedCFrame and target and target:FindFirstChild("HumanoidRootPart") then
+            pcall(function() target.HumanoidRootPart.CFrame = savedCFrame end)
+        end
+    end)
+end
+function Ex.stopEdgeLock()
+    Ex.edgeLock = false
+    Notify("端固定", "停止", 2)
+end
+S.EdgeLock = Ex.stopEdgeLock
+
+Ex.apis.limbKill = {
+    Get = function() return Ex.limbKill end,
+    Set = function(v) if v then Ex.startLimbKill() else Ex.stopLimbKill() end end,
+}
+Ex.apis.antiLimbKill = {
+    Get = function() return Ex.antiLimbKill end,
+    Set = function(v) if v then Ex.startAntiLimbKill() else Ex.stopAntiLimbKill() end end,
+}
+Ex.apis.edgeLock = {
+    Get = function() return Ex.edgeLock end,
+    Set = function(v) if v then Ex.startEdgeLock() else Ex.stopEdgeLock() end end,
+}
