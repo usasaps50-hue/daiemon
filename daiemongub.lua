@@ -4508,7 +4508,8 @@ local function MakeUI()
 
     -- 新規追加トグル
     addSection(fight, "キル系")
-    addToggle(fight, "Loop Kill", Ex.startLoopKill, Ex.stopLoopKill)
+    addToggle(fight, "ループキル1", Ex.startLoopKill1, Ex.stopLoopKill1)
+    addToggle(fight, "アップデートループキル", Ex.startUpdateLoopKill, Ex.stopUpdateLoopKill)
     addToggle(fight, "Banana Kill", Ex.startBananaKill, Ex.stopBananaKill)
 
     addSection(fight, "HvH")
@@ -4746,7 +4747,8 @@ Ex.apis.blobBreak = {
 Ex.headFix = false
 Ex.headFixItems = {}
 Ex.headFixCon = nil
-Ex.loopKill = false
+Ex.loopKill1 = false
+Ex.updateLoopKill = false
 Ex.bananaKill = false
 Ex.hvhGrab = false
 Ex.autoCounter = false
@@ -4794,16 +4796,16 @@ function Ex.stopHeadFix()
     Notify("頭上空上固定", "無効", 2)
 end
 
--- Loop Kill
-function Ex.startLoopKill()
-    if Ex.loopKill then return end
-    Ex.loopKill = true
-    if Ex.silenceLoops then Ex.silenceLoops("loopKill") end
+-- Loop Kill 1 (旧LoopKill、処理変更なし)
+function Ex.startLoopKill1()
+    if Ex.loopKill1 then return end
+    Ex.loopKill1 = true
+    if Ex.silenceLoops then Ex.silenceLoops("loopKill1") end
     local target = Ex.needTarget and Ex.needTarget()
-    if not target then Notify("Loop Kill", "対象なし", 2) Ex.loopKill = false return end
-    Notify("Loop Kill", "開始", 2)
+    if not target then Notify("ループキル1", "対象なし", 2) Ex.loopKill1 = false return end
+    Notify("ループキル1", "開始", 2)
     task.spawn(function()
-        while Ex.loopKill and target and target.Parent do
+        while Ex.loopKill1 and target and target.Parent do
             local tRoot = target:FindFirstChild("HumanoidRootPart")
             local tHum = target:FindFirstChildOfClass("Humanoid")
             if tRoot and tHum and tHum.Health > 0 then
@@ -4820,11 +4822,11 @@ function Ex.startLoopKill()
         end
     end)
 end
-function Ex.stopLoopKill()
-    Ex.loopKill = false
-    Notify("Loop Kill", "停止", 2)
+function Ex.stopLoopKill1()
+    Ex.loopKill1 = false
+    Notify("ループキル1", "停止", 2)
 end
-S.LoopKill = Ex.stopLoopKill
+S.LoopKill1 = Ex.stopLoopKill1
 
 -- Banana Kill
 function Ex.startBananaKill()
@@ -4982,9 +4984,13 @@ Ex.apis.headFix = {
     Get = function() return Ex.headFix end,
     Set = function(v) if v then Ex.startHeadFix() else Ex.stopHeadFix() end end,
 }
-Ex.apis.loopKill = {
-    Get = function() return Ex.loopKill end,
-    Set = function(v) if v then Ex.startLoopKill() else Ex.stopLoopKill() end end,
+Ex.apis.loopKill1 = {
+    Get = function() return Ex.loopKill1 end,
+    Set = function(v) if v then Ex.startLoopKill1() else Ex.stopLoopKill1() end end,
+}
+Ex.apis.updateLoopKill = {
+    Get = function() return Ex.updateLoopKill end,
+    Set = function(v) if v then Ex.startUpdateLoopKill() else Ex.stopUpdateLoopKill() end end,
 }
 Ex.apis.bananaKill = {
     Get = function() return Ex.bananaKill end,
@@ -5005,3 +5011,60 @@ Ex.apis.netOwnerLock = {
 
 -- 公開
 getgenv().DaemonHvH = Ex
+
+-- アップデートループキル (テレポート最小限)
+function Ex.startUpdateLoopKill()
+    if Ex.updateLoopKill then return end
+    Ex.updateLoopKill = true
+    if Ex.silenceLoops then Ex.silenceLoops("updateLoopKill") end
+    local target = Ex.needTarget and Ex.needTarget()
+    if not target then Notify("アップデートループキル", "対象なし", 2) Ex.updateLoopKill = false return end
+    local myChar = plr.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local savedCFrame = myRoot and myRoot.CFrame
+    Notify("アップデートループキル", "開始", 2)
+    task.spawn(function()
+        while Ex.updateLoopKill and target and target.Parent do
+            local tRoot = target:FindFirstChild("HumanoidRootPart")
+            local tHum = target:FindFirstChildOfClass("Humanoid")
+            if not tRoot or not tHum then task.wait(0.1) continue end
+            if tHum.Health <= 0 then task.wait(0.1) continue end
+            local dist = myRoot and (myRoot.Position - tRoot.Position).Magnitude or 999
+            local needTeleport = dist > 80
+            if needTeleport and myRoot then
+                pcall(function() myRoot.CFrame = tRoot.CFrame * CFrame.new(0, 3, 0) end)
+                task.wait(0.01)
+            end
+            pcall(function()
+                tHum.BreakJointsOnDeath = false
+                tHum:ChangeState(Enum.HumanoidStateType.Dead)
+                refreshRemotes()
+                if RagdollRemote then RagdollRemote:FireServer(tRoot, 9999) end
+                if SetNetOwner then SetNetOwner:FireServer(tRoot, tRoot.CFrame) end
+                if DestroyGrabLine then DestroyGrabLine:FireServer(tRoot) end
+                if CreateGrabLine then CreateGrabLine:FireServer(tRoot, Vector3.new(0, -200, 0), tRoot.Position, true) end
+            end)
+            if needTeleport and myRoot and savedCFrame then
+                pcall(function()
+                    myRoot.CFrame = savedCFrame
+                    myRoot.AssemblyLinearVelocity = Vector3.zero
+                    myRoot.AssemblyAngularVelocity = Vector3.zero
+                end)
+            end
+            task.wait(0.03)
+        end
+        -- 終了時復帰
+        if myRoot and savedCFrame then
+            pcall(function()
+                myRoot.CFrame = savedCFrame
+                myRoot.AssemblyLinearVelocity = Vector3.zero
+                myRoot.AssemblyAngularVelocity = Vector3.zero
+            end)
+        end
+    end)
+end
+function Ex.stopUpdateLoopKill()
+    Ex.updateLoopKill = false
+    Notify("アップデートループキル", "停止", 2)
+end
+S.UpdateLoopKill = Ex.stopUpdateLoopKill
