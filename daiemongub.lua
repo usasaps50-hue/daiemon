@@ -597,7 +597,7 @@ end
 -- ==================== 追加キック / キル ====================
 
 function Ex.silenceLoops(except)
-    local PROTECTED = { antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true, antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true, headFix=true, antiNetOwner=true }
+    local PROTECTED = { antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true, antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true, headFix=true }
     if except ~= "blob" then Ex.blob = false end
     if except ~= "kill1" then Ex.kill1 = false end
     if except ~= "kill2" then Ex.kill2 = false end
@@ -3975,7 +3975,7 @@ Ex.antiGrabCon = nil
 Ex.antiRagdollBreak = false
 Ex.blobBreak = false
 Ex.blobBreakCon = nil
-Ex.blobBreakInterval = 0.3
+Ex.blobBreakInterval = 0.5
 Ex.blobBreakLast = 0
 
 -- Anti Ragdoll (独立)
@@ -4091,9 +4091,9 @@ end
 function Ex.destroyBlobman(blob)
     if not blob or not blob.Parent then return false end
     local owner = Ex.getBlobmanOwnerFolder(blob)
-    -- 自分のBlobmanも対象（騎乗中なら先に降ろす）
+    if owner == plr then return false end
     pcall(function()
-        local seat = blob:FindFirstChild("VehicleSeat") or blob:FindFirstChildOfClass("VehicleSeat") or blob:FindFirstChildOfClass("Seat")
+        local seat = blob:FindFirstChild("VehicleSeat") or blob:FindFirstChildOfClass("Seat")
         if seat and seat.Occupant then
             local hum = seat.Occupant.Parent and seat.Occupant.Parent:FindFirstChildOfClass("Humanoid")
             if hum then
@@ -4102,31 +4102,18 @@ function Ex.destroyBlobman(blob)
             end
         end
     end)
-    -- CreatureDrop発火
-    pcall(function()
-        local scriptObj = blob:FindFirstChild("BlobmanSeatAndOwnerScript")
-        if scriptObj then
-            local CD = scriptObj:FindFirstChild("CreatureDrop")
-            if CD then
-                for _, d in ipairs(blob:GetDescendants()) do
-                    if d.Name:find("Detector") then
-                        pcall(function() CD:FireServer(d) end)
-                    end
-                end
-            end
-        end
-    end)
-    -- 所有権奪取 + Destroy
     pcall(function()
         refreshRemotes()
         if SetNetOwner then
             for _, part in ipairs(blob:GetDescendants()) do
                 if part:IsA("BasePart") then
                     SetNetOwner:FireServer(part, part.CFrame)
-                    SetNetOwner:FireServer(part, nil)
                 end
             end
         end
+    end)
+    pcall(function()
+        refreshRemotes()
         if DestroyToy then DestroyToy:FireServer(blob) end
     end)
     pcall(function() blob:Destroy() end)
@@ -4134,20 +4121,19 @@ function Ex.destroyBlobman(blob)
 end
 function Ex.scanAndDestroyBlobmans()
     local count = 0
-    local function tryDestroy(obj)
+    for _, obj in ipairs(Workspace:GetChildren()) do
+        if obj:IsA("Folder") and obj.Name:find("SpawnedInToys$") then
+            for _, child in ipairs(obj:GetChildren()) do
+                if Ex.isBlobmanModel(child) and Ex.destroyBlobman(child) then
+                    count = count + 1
+                end
+            end
+        end
+    end
+    for _, obj in ipairs(Workspace:GetChildren()) do
         if Ex.isBlobmanModel(obj) and Ex.destroyBlobman(obj) then
             count = count + 1
         end
-    end
-    for _, folder in ipairs(Workspace:GetChildren()) do
-        if folder:IsA("Folder") and folder.Name:find("SpawnedInToys$") then
-            for _, child in ipairs(folder:GetChildren()) do tryDestroy(child) end
-        end
-    end
-    for _, obj in ipairs(Workspace:GetChildren()) do tryDestroy(obj) end
-    local plots = Workspace:FindFirstChild("PlotItems") or Workspace:FindFirstChild("Plots")
-    if plots then
-        for _, p in ipairs(plots:GetDescendants()) do tryDestroy(p) end
     end
     return count
 end
@@ -4194,139 +4180,6 @@ Ex.apis.blobBreak = {
     Set = function(v) if v then Ex.startBlobBreak() else Ex.stopBlobBreak() end end,
 }
 
-
--- ==================== Anti NetOwner (移植) ====================
-Ex.antiNetOwner = false
-Ex.antiNetOwnerCon = nil
-
-function Ex.startAntiNetOwner()
-    if Ex.antiNetOwner then return end
-    Ex.antiNetOwner = true
-    Notify("Anti NetOwner", "有効", 2)
-    Ex.antiNetOwnerCon = RunService.Heartbeat:Connect(function()
-        if not Ex.antiNetOwner then return end
-        local char = plr.Character
-        if not char then return end
-        local held = char:FindFirstChild("IsHeld")
-        if held and held.Value then
-            for _, p in ipairs(char:GetDescendants()) do
-                if p:IsA("BasePart") then
-                    refreshRemotes()
-                    if SetNetOwner then SetNetOwner:FireServer(p, nil) end
-                end
-            end
-            return
-        end
-        for _, part in ipairs(char:GetDescendants()) do
-            if part:IsA("BasePart") then
-                local po = part:FindFirstChild("PartOwner")
-                if po and po.Value ~= "" and po.Value ~= plr.Name then
-                    refreshRemotes()
-                    if SetNetOwner then
-                        SetNetOwner:FireServer(part, part.CFrame)
-                        SetNetOwner:FireServer(part, nil)
-                    end
-                    part.AssemblyLinearVelocity = Vector3.zero
-                    part.AssemblyAngularVelocity = Vector3.zero
-                    Notify("Anti NetOwner", "所有権を奪い返した", 1)
-                end
-            end
-        end
-        local folder = Workspace:FindFirstChild(plr.Name .. "SpawnedInToys")
-        if folder then
-            for _, item in ipairs(folder:GetDescendants()) do
-                if item:IsA("BasePart") then
-                    local po = item:FindFirstChild("PartOwner")
-                    if po and po.Value ~= "" and po.Value ~= plr.Name then
-                        refreshRemotes()
-                        if SetNetOwner then
-                            SetNetOwner:FireServer(item, item.CFrame)
-                            SetNetOwner:FireServer(item, nil)
-                        end
-                    end
-                end
-            end
-        end
-    end)
-end
-
-function Ex.stopAntiNetOwner()
-    Ex.antiNetOwner = false
-    if Ex.antiNetOwnerCon then
-        pcall(function() Ex.antiNetOwnerCon:Disconnect() end)
-        Ex.antiNetOwnerCon = nil
-    end
-    Notify("Anti NetOwner", "無効", 2)
-end
-S.AntiNetOwner = Ex.stopAntiNetOwner
-
-Ex.apis.antiNetOwner = {
-    Get = function() return Ex.antiNetOwner end,
-    Set = function(v) if v then Ex.startAntiNetOwner() else Ex.stopAntiNetOwner() end end,
-}
-
--- ==================== Leg Delete (移植) ====================
-Ex.legDelete = false
-
-function Ex.startLegDelete()
-    Ex.silenceLoops("legDelete")
-    if Ex.legDelete then return end
-    local target = Ex.needTarget()
-    if not target then
-        task.defer(function() if Ex.apis.legDelete then Ex.apis.legDelete.Set(false) end end)
-        return
-    end
-    Ex.legDelete = true
-    Notify("Leg Delete", "開始 → " .. target.DisplayName, 2)
-    task.spawn(function()
-        local LEG_NAMES = { "LeftLeg", "RightLeg", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg", "Left Foot", "Right Foot" }
-        while Ex.legDelete and target.Parent do
-            local tChar = target.Character
-            if not tChar then break end
-            local tHum = tChar:FindFirstChildOfClass("Humanoid")
-            local tRoot = tChar:FindFirstChild("HumanoidRootPart")
-            if tHum and tRoot then
-                for _, name in ipairs(LEG_NAMES) do
-                    local part = tChar:FindFirstChild(name)
-                    if part and part:IsA("BasePart") then
-                        pcall(function()
-                            refreshRemotes()
-                            if SetNetOwner then SetNetOwner:FireServer(part, part.CFrame) end
-                            part:BreakJoints()
-                            for _, j in ipairs(part:GetChildren()) do
-                                if j:IsA("Motor6D") or j:IsA("Weld") or j:IsA("JointInstance") then
-                                    j:Destroy()
-                                end
-                            end
-                            part.CFrame = part.CFrame + Vector3.new(0, 50, 0)
-                            part.AssemblyLinearVelocity = Vector3.zero
-                            part.CanCollide = false
-                        end)
-                    end
-                end
-                tHum.BreakJointsOnDeath = false
-                tHum.RequiresNeck = false
-                tHum:ChangeState(Enum.HumanoidStateType.Dead)
-                refreshRemotes()
-                if RagdollRemote then RagdollRemote:FireServer(tRoot, 9999) end
-            end
-            task.wait(0.05)
-        end
-        Ex.legDelete = false
-    end)
-end
-
-function Ex.stopLegDelete()
-    Ex.legDelete = false
-    Notify("Leg Delete", "停止", 2)
-end
-S.LegDelete = Ex.stopLegDelete
-
-Ex.apis.legDelete = {
-    Get = function() return Ex.legDelete end,
-    Set = function(v) if v then Ex.startLegDelete() else Ex.stopLegDelete() end end,
-}
-
 -- ==================== HeadFix / LoopKill / BananaKill / HvH パッチ ====================
 -- 既存AntiRagdollBreakは上書きせず、新機能として追加
 
@@ -4341,81 +4194,18 @@ Ex.autoCounter = false
 Ex.netOwnerLock = false
 
 -- 頭上完全固定
-local HEADFIX_NAMES = {
-  "Snowball", "Banana", "Pallet", "StickyPart",
-  "Shuriken", "Kunai", "ragdoll", "Sticky",
-  "AntiKick", "AntiNetOwner", "NetOwnerLock",
-  "AntiNet", "PalletLightBrown", "ragdoll_kick",
-}
+local HEADFIX_NAMES = { "Snowball", "Banana", "Pallet", "StickyPart", "Shuriken", "Kunai", "ragdoll" }
 function Ex.isHeadFixItem(inst)
-    if not inst or not (inst:IsA("Model") or inst:IsA("BasePart")) then return false end
+    if not inst then return false end
     local name = inst.Name:lower()
-    local match = false
     for _, n in ipairs(HEADFIX_NAMES) do
-        if name:find(n:lower()) then match = true break end
+        if name:find(n:lower()) then return true end
     end
-    if not match then return false end
-    if plr.Character and inst:IsDescendantOf(plr.Character) then return false end
-    local ownFolder = Workspace:FindFirstChild(plr.Name .. "SpawnedInToys")
-    if ownFolder and inst:IsDescendantOf(ownFolder) then return false end
-    local owner = inst:FindFirstChild("PartOwner", true)
-    if owner and owner:IsA("StringValue") and owner.Value ~= "" and owner.Value ~= plr.Name then
-        return true
-    end
-    local parentName = inst.Parent and inst.Parent.Name or ""
-    if not parentName:find(plr.Name) then return true end
     return false
 end
 function Ex.attachHeadFix(item)
     local head = plr.Character and plr.Character:FindFirstChild("Head")
     if not head then return end
-    local parts = {}
-    if item:IsA("BasePart") then
-        table.insert(parts, item)
-    elseif item:IsA("Model") then
-        for _, p in ipairs(item:GetDescendants()) do
-            if p:IsA("BasePart") then table.insert(parts, p) end
-        end
-    end
-    if #parts == 0 then return end
-    local part = parts[1]
-    if (part.Position - head.Position).Magnitude > 60 then return end
-    if Ex.headFixItems[part] then return end
-    local index = 0
-    for _ in pairs(Ex.headFixItems) do index = index + 1 end
-    index = index + 1
-    Ex.headFixItems[part] = index
-    task.spawn(function()
-        while Ex.headFix and part and part.Parent do
-            local h = plr.Character and plr.Character:FindFirstChild("Head")
-            if not h then break end
-            local offset = Vector3.new((index - 1) * 3, 0, 0)
-            pcall(function()
-                for _, p in ipairs(parts) do
-                    if p and p.Parent then
-                        p.CFrame = h.CFrame * CFrame.new(0, 3, 0) * CFrame.new(offset)
-                        p.AssemblyLinearVelocity = Vector3.zero
-                        p.AssemblyAngularVelocity = Vector3.zero
-                        p.CanCollide = false
-                        p.CanTouch = false
-                        p.CanQuery = false
-                        refreshRemotes()
-                        if SetNetOwner then
-                            SetNetOwner:FireServer(p, p.CFrame)
-                            SetNetOwner:FireServer(p, nil)
-                        end
-                        local owner = p:FindFirstChild("PartOwner")
-                        if owner and owner:IsA("StringValue") and owner.Value ~= plr.Name then
-                            owner.Value = plr.Name
-                        end
-                    end
-                end
-            end)
-            RunService.Heartbeat:Wait()
-        end
-        Ex.headFixItems[part] = nil
-    end)
-end
     local part = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
     if not part then return end
     if (part.Position - head.Position).Magnitude > 60 then return end
@@ -4446,33 +4236,18 @@ function Ex.startHeadFix()
     if Ex.headFix then return end
     Ex.headFix = true
     Notify("頭上固定", "有効", 2)
-    Ex.headFixCon = {}
-    for _, obj in ipairs(Workspace:GetDescendants()) do
+    for _, obj in ipairs(Workspace:GetChildren()) do
         if Ex.isHeadFixItem(obj) then Ex.attachHeadFix(obj) end
     end
-    table.insert(Ex.headFixCon, Workspace.ChildAdded:Connect(function(c)
-        if Ex.headFix and Ex.isHeadFixItem(c) then
-            task.defer(function() Ex.attachHeadFix(c) end)
-        end
-    end))
-    table.insert(Ex.headFixCon, Workspace.DescendantAdded:Connect(function(c)
-        if Ex.headFix and Ex.isHeadFixItem(c) then
-            task.defer(function() Ex.attachHeadFix(c) end)
-        end
-    end))
+    Ex.headFixCon = Workspace.ChildAdded:Connect(function(c)
+        if Ex.headFix and Ex.isHeadFixItem(c) then Ex.attachHeadFix(c) end
+    end)
 end
 function Ex.stopHeadFix()
     Ex.headFix = false
-    if type(Ex.headFixCon) == "table" then
-        for _, c in ipairs(Ex.headFixCon) do
-            pcall(function() c:Disconnect() end)
-        end
-    elseif Ex.headFixCon then
-        pcall(function() Ex.headFixCon:Disconnect() end)
-    end
-    Ex.headFixCon = nil
+    if Ex.headFixCon then pcall(function() Ex.headFixCon:Disconnect() end) Ex.headFixCon = nil end
     Ex.headFixItems = {}
-    Notify("頭上固定", "無効", 2)
+    Notify("頭上空上固定", "無効", 2)
 end
 
 -- Loop Kill 1 (旧LoopKill、処理変更なし)
@@ -4969,7 +4744,6 @@ local function MakeUI()
     KickGroup:AddToggle("Ark", { Text = "Arkadia Blob Kick", Default = false, Callback = function(v) if v then Ex.startArk() else Ex.stopArk() end end })
     KickGroup:AddToggle("KillKick", { Text = "キルキック", Default = false, Callback = function(v) if v then Ex.startKillKick() else Ex.stopKillKick() end end })
     KickGroup:AddToggle("BlobDisable", { Text = "ブロブマン無効化", Default = false, Callback = function(v) if v then Ex.startBlobDisable() else Ex.stopBlobDisable() end end })
-    KickGroup:AddToggle("LegDelete", { Text = "足削除", Default = false, Callback = function(v) if Ex.apis.legDelete then Ex.apis.legDelete.Set(v) end end })
     KickGroup:AddToggle("PcldLock", { Text = "PCLDロック", Default = false, Callback = function(v) if v then Ex.startPcldLock() else Ex.stopPcldLock() end end })
     KickGroup:AddToggle("KickGrab", { Text = "Kick Grab", Default = false, Callback = function(v) if v then Ex.startKickGrab() else Ex.stopKickGrab() end end })
 
@@ -4999,8 +4773,6 @@ local function MakeUI()
     local GuardGroup = Tabs.Guard:AddLeftGroupbox("対策")
     GuardGroup:AddToggle("God", { Text = "God Mode", Default = false, Callback = function(v) if v then Ex.startGod() else Ex.stopGod() end end })
     GuardGroup:AddToggle("AntiKill", { Text = "Anti-Kill", Default = false, Callback = function(v) if v then Ex.startAntiKill() else Ex.stopAntiKill() end end })
-    GuardGroup:AddToggle("AntiNetOwner", { Text = "アンチネットワークオーナー", Default = false, Callback = function(v) if Ex.apis.antiNetOwner then Ex.apis.antiNetOwner.Set(v) end end })
-    GuardGroup:AddToggle("HeadFix", { Text = "頭上固定", Default = false, Callback = function(v) if Ex.apis.headFix then Ex.apis.headFix.Set(v) end end })
     GuardGroup:AddToggle("AntiKickStrong", { Text = "アンチキック強化", Default = false, Callback = function(v) if v then Ex.startAntiKickStrong() else Ex.stopAntiKickStrong() end end })
     GuardGroup:AddDropdown("AntiKickToy", {
         Text = "アンチキック強化 トイ",
