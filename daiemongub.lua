@@ -33,6 +33,9 @@ local function warnOnce(key, text)
     warned[key] = true
     Notify("だいえもんHUB", text, 4)
 end
+plr.CharacterAdded:Connect(function()
+    warned = {}
+end)
 
 local char, hrp, hum
 local IsHeld, InPlot, InOwnedPlot, CanSpawnToy
@@ -80,35 +83,36 @@ local Struggle = findNamed("Struggle")
 local StickyEvent = findNamed("StickyEvent")
 local GameCorrectionsNotify = findNamed("GameCorrectionsNotify")
 
+local RemoteCache = {}
 local function refreshRemotes()
-    GrabEvents = RS:FindFirstChild("GrabEvents") or GrabEvents
-    if not SetNetworkOwner and GrabEvents then
-        SetNetworkOwner = GrabEvents:FindFirstChild("SetNetworkOwner")
-        SetNetOwner = SetNetworkOwner
-    end
-    if not DestroyGrabLine and GrabEvents then
-        DestroyGrabLine = GrabEvents:FindFirstChild("DestroyGrabLine")
-    end
-    if not CreateGrabLine then
-        CreateGrabLine = (GrabEvents and GrabEvents:FindFirstChild("CreateGrabLine")) or findNamed("CreateGrabLine")
-    end
-    MenuToys = RS:FindFirstChild("MenuToys") or MenuToys
-    if not SpawnToyRemote and MenuToys then
-        SpawnToyRemote = MenuToys:FindFirstChild("SpawnToyRemoteFunction")
-    end
-    if not DestroyToy and MenuToys then
-        DestroyToy = MenuToys:FindFirstChild("DestroyToy")
-    end
-    CharacterEvents = RS:FindFirstChild("CharacterEvents") or CharacterEvents
-    if not RagdollRemote and CharacterEvents then
-        RagdollRemote = CharacterEvents:FindFirstChild("RagdollRemote")
-    end
-    if not Struggle then Struggle = findNamed("Struggle") end
-    if not StickyEvent or StickyEvent.Name ~= "StickyPartEvent" then
+    if not RemoteCache.GrabEvents then RemoteCache.GrabEvents = RS:FindFirstChild("GrabEvents") end
+    GrabEvents = RemoteCache.GrabEvents or GrabEvents
+    if not RemoteCache.SetNetworkOwner and GrabEvents then RemoteCache.SetNetworkOwner = GrabEvents:FindFirstChild("SetNetworkOwner") end
+    SetNetworkOwner = RemoteCache.SetNetworkOwner or SetNetworkOwner
+    SetNetOwner = SetNetworkOwner
+    if not RemoteCache.DestroyGrabLine and GrabEvents then RemoteCache.DestroyGrabLine = GrabEvents:FindFirstChild("DestroyGrabLine") end
+    DestroyGrabLine = RemoteCache.DestroyGrabLine or DestroyGrabLine
+    if not RemoteCache.CreateGrabLine then RemoteCache.CreateGrabLine = (GrabEvents and GrabEvents:FindFirstChild("CreateGrabLine")) or findNamed("CreateGrabLine") end
+    CreateGrabLine = RemoteCache.CreateGrabLine or CreateGrabLine
+    if not RemoteCache.MenuToys then RemoteCache.MenuToys = RS:FindFirstChild("MenuToys") end
+    MenuToys = RemoteCache.MenuToys or MenuToys
+    if not RemoteCache.SpawnToyRemote and MenuToys then RemoteCache.SpawnToyRemote = MenuToys:FindFirstChild("SpawnToyRemoteFunction") end
+    SpawnToyRemote = RemoteCache.SpawnToyRemote or SpawnToyRemote
+    if not RemoteCache.DestroyToy and MenuToys then RemoteCache.DestroyToy = MenuToys:FindFirstChild("DestroyToy") end
+    DestroyToy = RemoteCache.DestroyToy or DestroyToy
+    if not RemoteCache.CharacterEvents then RemoteCache.CharacterEvents = RS:FindFirstChild("CharacterEvents") end
+    CharacterEvents = RemoteCache.CharacterEvents or CharacterEvents
+    if not RemoteCache.RagdollRemote and CharacterEvents then RemoteCache.RagdollRemote = CharacterEvents:FindFirstChild("RagdollRemote") end
+    RagdollRemote = RemoteCache.RagdollRemote or RagdollRemote
+    if not RemoteCache.Struggle then RemoteCache.Struggle = findNamed("Struggle") end
+    Struggle = RemoteCache.Struggle or Struggle
+    if not RemoteCache.StickyEvent or (RemoteCache.StickyEvent and RemoteCache.StickyEvent.Name ~= "StickyPartEvent") then
         local pe = RS:FindFirstChild("PlayerEvents")
-        StickyEvent = (pe and pe:FindFirstChild("StickyPartEvent")) or findNamed("StickyPartEvent") or StickyEvent
+        RemoteCache.StickyEvent = (pe and pe:FindFirstChild("StickyPartEvent")) or findNamed("StickyPartEvent") or RemoteCache.StickyEvent
     end
-    if not GameCorrectionsNotify then GameCorrectionsNotify = findNamed("GameCorrectionsNotify") end
+    StickyEvent = RemoteCache.StickyEvent or StickyEvent
+    if not RemoteCache.GameCorrectionsNotify then RemoteCache.GameCorrectionsNotify = findNamed("GameCorrectionsNotify") end
+    GameCorrectionsNotify = RemoteCache.GameCorrectionsNotify or GameCorrectionsNotify
 end
 
 local function lagScripts()
@@ -128,7 +132,10 @@ local function FWD(parent, name, t)
     return nil
 end
 
+local lastNetOwner = 0
 local function sno(part, cf)
+    if tick() - lastNetOwner < 0.01 then return end
+    lastNetOwner = tick()
     refreshRemotes()
     if SetNetworkOwner and part then
         pcall(function()
@@ -963,6 +970,10 @@ function Ex.stopGod()
         pcall(function()
             Workspace.FallenPartsDestroyHeight = Ex.godFallen
         end)
+    end
+    if Ex.godHook then
+        pcall(function() Ex.godHook:Disconnect() end)
+        Ex.godHook = nil
     end
 end
 S.God = Ex.stopGod
