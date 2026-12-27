@@ -510,7 +510,6 @@ local function ToggleAntiLag(state)
     local line, shuri = lagScripts()
     if line then line.Enabled = not state end
     if shuri then shuri.Enabled = not state end
-    Notify("Anti-Lag", state and "有効" or "無効")
 end
 
 local function getAttacker()
@@ -4751,7 +4750,6 @@ local function MakeUI()
 end
 
 local ok, err = pcall(MakeUI)
-if not ok then Notify("UI Error", tostring(err), 8) end
 
 -- ==================== Anti Kick Strong ====================
 Ex.antiKickStrong = false
