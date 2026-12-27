@@ -5103,7 +5103,6 @@ if not ok then Notify("UI Error", tostring(err), 8) end
 
 -- 起動時自動有効化
 task.defer(function()
-    task.wait(0.5)
     local function autoOn(key)
         local api = Ex.apis[key]
         if api and not api.Get() then
@@ -5120,7 +5119,6 @@ task.defer(function()
         if Ex.apis.thirdPerson then
             autoOn("thirdPerson")
         else
-            -- 既存のThird Personトグル相当
             local cam = Workspace.CurrentCamera
             if cam then
                 cam.CameraType = Enum.CameraType.Custom
