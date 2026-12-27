@@ -510,6 +510,7 @@ local function ToggleAntiLag(state)
     local line, shuri = lagScripts()
     if line then line.Enabled = not state end
     if shuri then shuri.Enabled = not state end
+    Notify("Anti-Lag", state and "有効" or "無効")
 end
 
 local function getAttacker()
@@ -4743,8 +4744,6 @@ local function MakeUI()
     SaveManager:IgnoreThemeSettings()
     ThemeManager:SetFolder("DaiemonHub")
     SaveManager:SetFolder("DaiemonHub/configs")
-    SaveManager:BuildConfigSection(Tabs.People)
-    SaveManager:LoadAutoloadConfig()
 
     Library:Notify({ Title = "だいえもんHUB", Description = "表示OK", Time = 3 })
 end
