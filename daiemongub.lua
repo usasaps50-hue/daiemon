@@ -4933,29 +4933,26 @@ function Ex.startAntiKickStrong()
     Ex.antiKickStrong = true
     if Ex.silenceLoops then Ex.silenceLoops("antiKickStrong") end
     Notify("アンチキック強化", "有効", 2)
-    Ex.antiKickStrongCon = RunService.Heartbeat:Connect(function()
-        if not Ex.antiKickStrong then return end
-        local char = plr.Character
-        local hum = char and char:FindFirstChildOfClass("Humanoid")
-        if not hum or hum.Health <= 0 then return end
-        local toy = Ex.findAntiToy()
-        if not toy then
-            toy = Ex.spawnAntiToy()
-            if toy then
-                task.wait(0.15)
-                Ex.stickAntiToy(toy)
-                Ex.antiKickToy = toy
+    task.spawn(function()
+        while Ex.antiKickStrong do
+            local char = plr.Character
+            local hum = char and char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local toy = Ex.findAntiToy()
+                if not toy then
+                    toy = Ex.spawnAntiToy()
+                    if toy then
+                        task.wait(0.05)
+                        Ex.stickAntiToy(toy)
+                        Ex.antiKickToy = toy
+                    end
+                else
+                    if not Ex.isAntiToyWelded(toy) then
+                        Ex.stickAntiToy(toy)
+                    end
+                end
             end
-        else
-            if not Ex.isAntiToyWelded(toy) then
-                Ex.stickAntiToy(toy)
-            end
-            -- 距離が離れても即破壊せず、再Stickを試みる
-            local sticky = toy:FindFirstChild("StickyPart")
-            local hrp = char:FindFirstChild("HumanoidRootPart")
-            if sticky and hrp and (hrp.Position - sticky.Position).Magnitude >= 40 then
-                Ex.stickAntiToy(toy)
-            end
+            task.wait(0.08)
         end
     end)
 end
