@@ -4502,9 +4502,19 @@ local function MakeUI()
     addSection(defense, "追加防御")
     addToggle(defense, "Anti Ragdoll (独立)", Ex.startAntiRagdoll, Ex.stopAntiRagdoll)
     addToggle(defense, "Anti Grab (独立)", Ex.startAntiGrab, Ex.stopAntiGrab)
-    addToggle(defense, "Anti Ragdoll Break", Ex.startAntiRagdollBreak, Ex.stopAntiRagdollBreak)
+    addToggle(defense, "頭上完全固定", Ex.startHeadFix, Ex.stopHeadFix)
     addSection(fight, "追加攻撃")
     addToggle(fight, "Blobman Break", Ex.startBlobBreak, Ex.stopBlobBreak)
+
+    -- 新規追加トグル
+    addSection(fight, "キル系")
+    addToggle(fight, "Loop Kill", Ex.startLoopKill, Ex.stopLoopKill)
+    addToggle(fight, "Banana Kill", Ex.startBananaKill, Ex.stopBananaKill)
+
+    addSection(fight, "HvH")
+    addToggle(fight, "HvH Grab", Ex.startHvhGrab, Ex.stopHvhGrab)
+    addToggle(fight, "Auto Counter", Ex.startAutoCounter, Ex.stopAutoCounter)
+    addToggle(fight, "NetOwner Lock", Ex.startNetOwnerLock, Ex.stopNetOwnerLock)
 
     Refresh()
     Notify("だいえもんHUB", "表示OK", 2)
@@ -4729,3 +4739,269 @@ Ex.apis.blobBreak = {
     Get = function() return Ex.blobBreak end,
     Set = function(v) if v then Ex.startBlobBreak() else Ex.stopBlobBreak() end end,
 }
+
+-- ==================== HeadFix / LoopKill / BananaKill / HvH パッチ ====================
+-- 既存AntiRagdollBreakは上書きせず、新機能として追加
+
+Ex.headFix = false
+Ex.headFixItems = {}
+Ex.headFixCon = nil
+Ex.loopKill = false
+Ex.bananaKill = false
+Ex.hvhGrab = false
+Ex.autoCounter = false
+Ex.netOwnerLock = false
+
+-- 頭上完全固定
+function Ex.startHeadFix()
+    if Ex.headFix then return end
+    Ex.headFix = true
+    Notify("頭上空上固定", "有効", 2)
+    Ex.headFixCon = Workspace.ChildAdded:Connect(function(c)
+        if not Ex.headFix then return end
+        if not c or not c:IsA("BasePart") then return end
+        local name = c.Name
+        if not (name == "Snowball" or name == "Banana" or name == "Pallet" or name == "StickyPart" or name == "Shuriken" or name == "Kunai") then return end
+        local head = plr.Character and plr.Character:FindFirstChild("Head")
+        if not head then return end
+        if (c.Position - head.Position).Magnitude > 60 then return end
+        local parent = c.Parent
+        if parent and parent.Name == plr.Name .. "SpawnedInToys" then return end
+        Ex.headFixItems[c] = true
+        task.spawn(function()
+            while Ex.headFix and c and c.Parent do
+                local h = plr.Character and plr.Character:FindFirstChild("Head")
+                if h then
+                    pcall(function()
+                        c.CFrame = h.CFrame * CFrame.new(0, 3, 0)
+                        c.AssemblyLinearVelocity = Vector3.zero
+                        c.AssemblyAngularVelocity = Vector3.zero
+                        c.CanCollide = false
+                        refreshRemotes()
+                        if SetNetOwner then SetNetOwner:FireServer(c, c.CFrame) end
+                    end)
+                end
+                task.wait()
+            end
+            Ex.headFixItems[c] = nil
+        end)
+    end)
+end
+function Ex.stopHeadFix()
+    Ex.headFix = false
+    if Ex.headFixCon then pcall(function() Ex.headFixCon:Disconnect() end) Ex.headFixCon = nil end
+    Ex.headFixItems = {}
+    Notify("頭上空上固定", "無効", 2)
+end
+
+-- Loop Kill
+function Ex.startLoopKill()
+    if Ex.loopKill then return end
+    Ex.loopKill = true
+    if Ex.silenceLoops then Ex.silenceLoops("loopKill") end
+    local target = Ex.needTarget and Ex.needTarget()
+    if not target then Notify("Loop Kill", "対象なし", 2) Ex.loopKill = false return end
+    Notify("Loop Kill", "開始", 2)
+    task.spawn(function()
+        while Ex.loopKill and target and target.Parent do
+            local tRoot = target:FindFirstChild("HumanoidRootPart")
+            local tHum = target:FindFirstChildOfClass("Humanoid")
+            if tRoot and tHum and tHum.Health > 0 then
+                pcall(function()
+                    tHum.BreakJointsOnDeath = false
+                    tHum:ChangeState(Enum.HumanoidStateType.Dead)
+                    refreshRemotes()
+                    if RagdollRemote then RagdollRemote:FireServer(tRoot, 9999) end
+                    if SetNetOwner then SetNetOwner:FireServer(tRoot, tRoot.CFrame) end
+                    if DestroyGrabLine then DestroyGrabLine:FireServer(tRoot) end
+                end)
+            end
+            task.wait(0.05)
+        end
+    end)
+end
+function Ex.stopLoopKill()
+    Ex.loopKill = false
+    Notify("Loop Kill", "停止", 2)
+end
+S.LoopKill = Ex.stopLoopKill
+
+-- Banana Kill
+function Ex.startBananaKill()
+    if Ex.bananaKill then return end
+    Ex.bananaKill = true
+    if Ex.silenceLoops then Ex.silenceLoops("bananaKill") end
+    local target = Ex.needTarget and Ex.needTarget()
+    if not target then Notify("Banana Kill", "対象なし", 2) Ex.bananaKill = false return end
+    Notify("Banana Kill", "開始", 2)
+    task.spawn(function()
+        local banana = nil
+        while Ex.bananaKill and target and target.Parent do
+            local tRoot = target:FindFirstChild("HumanoidRootPart")
+            local tHum = target:FindFirstChildOfClass("Humanoid")
+            if not banana or not banana.Parent then
+                pcall(function()
+                    refreshRemotes()
+                    if SpawnToyReliable then SpawnToyReliable:FireServer("Banana") end
+                end)
+                task.wait(0.2)
+                -- 簡易取得（実際の生成後に探す）
+                for _, v in ipairs(Workspace:GetChildren()) do
+                    if v.Name == "Banana" and v:IsA("BasePart") then banana = v break end
+                end
+            end
+            if banana and tRoot and tHum then
+                pcall(function()
+                    banana.CFrame = tRoot.CFrame
+                    refreshRemotes()
+                    if SetNetOwner then SetNetOwner:FireServer(banana, tRoot.CFrame) end
+                    tHum.PlatformStand = true
+                    tHum.Sit = true
+                    tHum:ChangeState(Enum.HumanoidStateType.Dead)
+                end)
+            end
+            task.wait(0.1)
+        end
+        if banana then
+            pcall(function()
+                refreshRemotes()
+                if DestroyToy then DestroyToy:FireServer(banana) end
+                banana:Destroy()
+            end)
+        end
+    end)
+end
+function Ex.stopBananaKill()
+    Ex.bananaKill = false
+    Notify("Banana Kill", "停止", 2)
+end
+S.BananaKill = Ex.stopBananaKill
+
+-- HvH helpers
+function Ex.getNearestTarget(maxDist)
+    maxDist = maxDist or 60
+    local myRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return nil end
+    local nearest, nearestDist = nil, maxDist
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= plr and p.Character then
+            local r = p.Character:FindFirstChild("HumanoidRootPart")
+            if r then
+                local d = (r.Position - myRoot.Position).Magnitude
+                if d < nearestDist then
+                    nearest = p.Character
+                    nearestDist = d
+                end
+            end
+        end
+    end
+    return nearest
+end
+
+function Ex.startHvhGrab()
+    if Ex.hvhGrab then return end
+    Ex.hvhGrab = true
+    Notify("HvH Grab", "有効", 2)
+    cons:add("HvhGrab", RunService.Heartbeat:Connect(function()
+        if not Ex.hvhGrab then return end
+        local target = Ex.getNearestTarget(60)
+        if not target then return end
+        local tRoot = target:FindFirstChild("HumanoidRootPart")
+        local myRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if not tRoot or not myRoot then return end
+        pcall(function()
+            refreshRemotes()
+            -- 掴み連射 + NetOwner + DestroyGrabLine
+            if CreateGrabLine then CreateGrabLine:FireServer(tRoot) end
+            if SetNetOwner then SetNetOwner:FireServer(tRoot, myRoot.CFrame) end
+            if DestroyGrabLine then DestroyGrabLine:FireServer(tRoot) end
+        end)
+    end))
+end
+function Ex.stopHvhGrab()
+    Ex.hvhGrab = false
+    cons:disc("HvhGrab")
+    Notify("HvH Grab", "無効", 2)
+end
+
+function Ex.startAutoCounter()
+    if Ex.autoCounter then return end
+    Ex.autoCounter = true
+    Notify("Auto Counter", "有効", 2)
+    cons:add("AutoCounter", RunService.Heartbeat:Connect(function()
+        if not Ex.autoCounter then return end
+        local isHeld = plr:FindFirstChild("IsHeld")
+        if isHeld and isHeld.Value then
+            local root = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+            local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+            if root and hum then
+                pcall(function()
+                    hum.Sit = false
+                    hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+                    root.AssemblyLinearVelocity = Vector3.zero
+                    root.AssemblyAngularVelocity = Vector3.zero
+                    fireStruggle()
+                    fireRagdoll(root, 0)
+                end)
+            end
+        end
+    end))
+end
+function Ex.stopAutoCounter()
+    Ex.autoCounter = false
+    cons:disc("AutoCounter")
+    Notify("Auto Counter", "無効", 2)
+end
+
+function Ex.startNetOwnerLock()
+    if Ex.netOwnerLock then return end
+    Ex.netOwnerLock = true
+    Notify("NetOwner Lock", "有効", 2)
+    cons:add("NetOwnerLock", RunService.Heartbeat:Connect(function()
+        if not Ex.netOwnerLock then return end
+        local target = Ex.getNearestTarget(40)
+        if not target then return end
+        local tRoot = target:FindFirstChild("HumanoidRootPart")
+        local myRoot = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+        if tRoot and myRoot then
+            pcall(function()
+                refreshRemotes()
+                if SetNetOwner then SetNetOwner:FireServer(tRoot, myRoot.CFrame) end
+            end)
+        end
+    end))
+end
+function Ex.stopNetOwnerLock()
+    Ex.netOwnerLock = false
+    cons:disc("NetOwnerLock")
+    Notify("NetOwner Lock", "無効", 2)
+end
+
+-- API登録
+Ex.apis.headFix = {
+    Get = function() return Ex.headFix end,
+    Set = function(v) if v then Ex.startHeadFix() else Ex.stopHeadFix() end end,
+}
+Ex.apis.loopKill = {
+    Get = function() return Ex.loopKill end,
+    Set = function(v) if v then Ex.startLoopKill() else Ex.stopLoopKill() end end,
+}
+Ex.apis.bananaKill = {
+    Get = function() return Ex.bananaKill end,
+    Set = function(v) if v then Ex.startBananaKill() else Ex.stopBananaKill() end end,
+}
+Ex.apis.hvhGrab = {
+    Get = function() return Ex.hvhGrab end,
+    Set = function(v) if v then Ex.startHvhGrab() else Ex.stopHvhGrab() end end,
+}
+Ex.apis.autoCounter = {
+    Get = function() return Ex.autoCounter end,
+    Set = function(v) if v then Ex.startAutoCounter() else Ex.stopAutoCounter() end end,
+}
+Ex.apis.netOwnerLock = {
+    Get = function() return Ex.netOwnerLock end,
+    Set = function(v) if v then Ex.startNetOwnerLock() else Ex.stopNetOwnerLock() end end,
+}
+
+-- 公開
+getgenv().DaemonHvH = Ex
