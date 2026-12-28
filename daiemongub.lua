@@ -599,9 +599,9 @@ end
 function Ex.silenceLoops(except)
     local PROTECTED = {
     antiLag=true, thirdPerson=true, antiKill=true, antiKick=true, antiKickStrong=true,
-    antiGrab=true, antiRagdoll=true, antiVoid=true, headFix=true,
+    antiGrab=true, antiRagdoll=true, antiVoid=true, antiLimbKill=true, headFix=true,
     antiBK=true, antiNetOwner=true, stealNetOwnerItem=true, counter=true, god=true, kickGrab=true,
-    antiRagdollFull=true, antiGrabIndep=true, antiKickFull=true, antiKillEnhanced=true, antiNetwork=true
+    antiRagdollFull=true, antiGrabIndep=true, antiLimbKillFull=true, antiKickFull=true, antiKillEnhanced=true, antiNetwork=true, antiRecover=true, antiRagdollKill=true
 }
     if except ~= "blob" then Ex.blob = false end
     if except ~= "kill1" then Ex.kill1 = false end
@@ -772,7 +772,6 @@ S.Kill1 = Ex.stopKill1
 function Ex.startKill1()
     Ex.silenceLoops("kill1")
     Ex.killMoveLock = true
-    refreshRemotes()
     if Ex.kill1 then return end
     local target = Ex.needTarget()
     if not target then
@@ -1648,52 +1647,117 @@ function Ex.startAntiKill()
         hum.RequiresNeck = false
         if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
         if hum.Health <= 0 then
-            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
-        end
-        -- キル中は移動系の復帰・速度ゼロ・IsHeld防御をスキップ
-        if Ex.killMoveLock then return end
-        -- IsHeld 検知
-        local isHeld = plr:FindFirstChild("IsHeld")
-        if isHeld and isHeld.Value then
-            fireStruggle()
-            fireRagdoll(root, 0.11)
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-            Notify("Anti Kill", "危険検知→復帰", 1)
-        end
-        -- Health <= 0 即復帰
-        if hum.Health <= 0 then
             pcall(function()
                 hum.Health = hum.MaxHealth
                 hum:ChangeState(Enum.HumanoidStateType.GettingUp)
             end)
-            Notify("Anti Kill", "危険検知→復帰", 1)
         end
-        local head = c:FindFirstChild("Head")
-        local owner = head and head:FindFirstChild("PartOwner")
-        local held = owner and owner:IsA("StringValue") and owner.Value ~= "" and owner.Value ~= plr.Name
-        local rag = c:FindFirstChild("Ragdolled")
-        local vel = root.AssemblyLinearVelocity
-        local pulled = Ex.antiKillSafe and (root.Position - Ex.antiKillSafe.Position).Magnitude > 40
-        -- 速度150以上 or Y<-120
-        local danger = vel.Magnitude > 150 or root.Position.Y < -120 or (held and pulled) or (rag and rag.Value)
-        if danger and Ex.antiKillSafe then
-            root.CFrame = Ex.antiKillSafe
-            root.AssemblyLinearVelocity = Vector3.zero
-            root.AssemblyAngularVelocity = Vector3.zero
-            if hum.Health < hum.MaxHealth then hum.Health = hum.MaxHealth end
-            hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-            if tick() >= nextRag then
-                nextRag = tick() + 0.25
-                fireStruggle()
-                fireRagdoll(root, 0.11)
-            end
-            Notify("Anti Kill", "危険検知→復帰", 1)
-        elseif vel.Magnitude < 70 and root.Position.Y > -40 and not held then
-            Ex.antiKillSafe = root.CFrame
-        end
+        -- 復帰系は AntiRecover に分離。AntiKill は体力0防止のみ
     end))
 end
+
+-- ==================== Anti Recover (復帰専用) ====================
+Ex.antiRecover = false
+Ex.antiRecoverCon = nil
+Ex.antiRecoverSafe = nil
+
+function Ex.startAntiRecover()
+    if Ex.antiRecover then return end
+    Ex.antiRecover = true
+    local char = plr.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if root then Ex.antiRecoverSafe = root.CFrame end
+    Notify("Anti Recover", "有効", 2)
+    Ex.antiRecoverCon = RunService.Heartbeat:Connect(function()
+        if not Ex.antiRecover then return end
+        if Ex.killMoveLock then return end
+        local c = plr.Character
+        local hum = c and c:FindFirstChildOfClass("Humanoid")
+        local root = c and c:FindFirstChild("HumanoidRootPart")
+        if not hum or not root then return end
+        local isHeld = plr:FindFirstChild("IsHeld")
+        local rag = c:FindFirstChild("Ragdolled")
+        local vel = root.AssemblyLinearVelocity
+        local pulled = Ex.antiRecoverSafe and (root.Position - Ex.antiRecoverSafe.Position).Magnitude > 40
+        local danger = vel.Magnitude > 200 or root.Position.Y < -120 or (isHeld and isHeld.Value) or (rag and rag.Value) or pulled
+        if danger and Ex.antiRecoverSafe then
+            root.CFrame = Ex.antiRecoverSafe
+            root.AssemblyLinearVelocity = Vector3.zero
+            root.AssemblyAngularVelocity = Vector3.zero
+            hum:ChangeState(Enum.HumanoidStateType.GettingUp)
+            fireStruggle()
+            fireRagdoll(root, 0.11)
+            Notify("Anti Recover", "復帰", 1)
+        elseif vel.Magnitude < 70 and root.Position.Y > -40 then
+            Ex.antiRecoverSafe = root.CFrame
+        end
+    end)
+end
+
+function Ex.stopAntiRecover()
+    Ex.antiRecover = false
+    if Ex.antiRecoverCon then pcall(function() Ex.antiRecoverCon:Disconnect() end) Ex.antiRecoverCon = nil end
+    Notify("Anti Recover", "無効", 2)
+end
+
+Ex.apis.antiRecover = {
+    Get = function() return Ex.antiRecover end,
+    Set = function(v) if v then Ex.startAntiRecover() else Ex.stopAntiRecover() end end,
+}
+S.AntiRecover = Ex.stopAntiRecover
+
+-- ==================== Anti Ragdoll Kill ====================
+Ex.antiRagdollKill = false
+Ex.antiRagdollKillCon = nil
+
+function Ex.startAntiRagdollKill()
+    if Ex.antiRagdollKill then return end
+    Ex.antiRagdollKill = true
+    Notify("Anti Ragdoll Kill", "有効", 2)
+    Ex.antiRagdollKillCon = RunService.Heartbeat:Connect(function()
+        if not Ex.antiRagdollKill then return end
+        local c = plr.Character
+        local h = c and c:FindFirstChildOfClass("Humanoid")
+        local r = c and c:FindFirstChild("HumanoidRootPart")
+        if not h or not r then return end
+        local rag = c:FindFirstChild("Ragdolled")
+        local isRag = (rag and rag.Value) or h:GetState() == Enum.HumanoidStateType.Physics or h.PlatformStand
+        if isRag then
+            pcall(function()
+                h.PlatformStand = false
+                h.Sit = false
+                h.AutoRotate = true
+                h:ChangeState(Enum.HumanoidStateType.GettingUp)
+                r.AssemblyLinearVelocity = Vector3.zero
+                r.AssemblyAngularVelocity = Vector3.zero
+                fireRagdoll(r, 0)
+                fireStruggle()
+            end)
+            Notify("Anti Ragdoll Kill", "ラグドール解除", 1)
+        end
+    end)
+    plr.CharacterAdded:Connect(function(c)
+        if not Ex.antiRagdollKill then return end
+        task.wait(0.1)
+        local h = c:FindFirstChildOfClass("Humanoid")
+        if h then
+            h.PlatformStand = false
+            h.AutoRotate = true
+        end
+    end)
+end
+
+function Ex.stopAntiRagdollKill()
+    Ex.antiRagdollKill = false
+    if Ex.antiRagdollKillCon then pcall(function() Ex.antiRagdollKillCon:Disconnect() end) Ex.antiRagdollKillCon = nil end
+    Notify("Anti Ragdoll Kill", "無効", 2)
+end
+
+Ex.apis.antiRagdollKill = {
+    Get = function() return Ex.antiRagdollKill end,
+    Set = function(v) if v then Ex.startAntiRagdollKill() else Ex.stopAntiRagdollKill() end end,
+}
+S.AntiRagdollKill = Ex.stopAntiRagdollKill
 
 function Ex.startAntiBK()
     if Ex.antiBK then return end
@@ -4269,13 +4333,7 @@ Ex.autoCounter = false
 Ex.netOwnerLock = false
 
 -- 頭上完全固定
-local HEADFIX_NAMES = {
-  "Snowball", "Banana",
-  "ToolPickaxe", "ToolPencil", "NinjaShuriken", "NinjaKunai",
-  "AntiKick", "AntiNetOwner", "NetOwnerLock", "AntiNet",
-  "Pallet", "StickyPart", "ragdoll", "Sticky",
-  "PalletLightBrown", "ragdoll_kick",
-}
+local HEADFIX_NAMES = { "Snowball", "Banana" }
 function Ex.isOwnItem(inst)
     if not inst then return true end
     local char = plr.Character
@@ -4310,7 +4368,7 @@ function Ex.attachHeadFix(item)
     if not head then return end
     local part = item:IsA("BasePart") and item or item:FindFirstChildWhichIsA("BasePart", true)
     if not part then return end
-    if (part.Position - head.Position).Magnitude > 60 then return end
+    if (part.Position - head.Position).Magnitude > 120 then return end
     if Ex.isOwnItem(part) or Ex.isOwnItem(item) then return end
     if Ex.headFixItems[part] then return end
     Ex.headFixItems[part] = true
@@ -4331,12 +4389,11 @@ function Ex.attachHeadFix(item)
                 refreshRemotes()
                 if SetNetOwner then
                     SetNetOwner:FireServer(part, part.CFrame)
+                    -- 奪われたら再奪取
                     if part:GetNetworkOwner() ~= plr then
                         SetNetOwner:FireServer(part, part.CFrame)
                     end
                 end
-                local po = part:FindFirstChild("PartOwner")
-                if po and po:IsA("StringValue") then po.Value = plr.Name end
             end)
             RunService.Heartbeat:Wait()
         end
@@ -4704,7 +4761,6 @@ end
 S.LimbKill = Ex.stopLimbKill
 
 function Ex.startAntiLimbKill()
-    return -- 削除済み
     if Ex.antiLimbKill then return end
     Ex.antiLimbKill = true
     Notify("モギ取り対策", "有効", 2)
@@ -4799,32 +4855,20 @@ Ex.apis.limbKill = {
     Get = function() return Ex.limbKill end,
     Set = function(v) if v then Ex.startLimbKill() else Ex.stopLimbKill() end end,
 }
--- Ex.apis.antiLimbKill 削除
+Ex.apis.antiLimbKill = {
+    Get = function() return Ex.antiLimbKill end,
+    Set = function(v) if v then Ex.startAntiLimbKill() else Ex.stopAntiLimbKill() end end,
+}
 Ex.apis.edgeLock = {
     Get = function() return Ex.edgeLock end,
     Set = function(v) if v then Ex.startEdgeLock() else Ex.stopEdgeLock() end end,
 }
 
-
--- Kill APIs registration
-Ex.apis.kill1 = Ex.apis.kill1 or { Get = function() return Ex.kill1 end, Set = function(v) if v then Ex.startKill1() else Ex.stopKill1() end end }
-Ex.apis.kill2 = Ex.apis.kill2 or { Get = function() return Ex.kill2 end, Set = function(v) if v then Ex.startKill2() else Ex.stopKill2() end end }
-Ex.apis.spam = Ex.apis.spam or { Get = function() return Ex.spam end, Set = function(v) if v then Ex.startSpamKick() else Ex.stopSpamKick() end end }
-Ex.apis.selKill = Ex.apis.selKill or { Get = function() return Ex.selKill end, Set = function(v) if v then Ex.startSelKill() else Ex.stopSelKill() end end }
-Ex.apis.killKick = Ex.apis.killKick or { Get = function() return Ex.killKick end, Set = function(v) if v then Ex.startKillKick() else Ex.stopKillKick() end end }
-Ex.apis.blob = Ex.apis.blob or { Get = function() return Ex.blob end, Set = function(v) if v then Ex.startBlobKick() else Ex.stopBlobKick() end end }
-
 local function MakeUI()
     local repo = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/"
-    local okLib, Library = pcall(function() return loadstring(game:HttpGet(repo .. "Library.lua"))() end)
-    if not okLib or not Library then
-        Notify("UI Error", "Library load failed: " .. tostring(Library), 8)
-        return
-    end
-    local okT, ThemeManager = pcall(function() return loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))() end)
-    local okS, SaveManager = pcall(function() return loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))() end)
-    if not okT then ThemeManager = {} end
-    if not okS then SaveManager = {} end
+    local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+    local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+    local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
 
     Library.ForceCheckbox = false
 
@@ -4972,7 +5016,10 @@ local function MakeUI()
         if Ex.apis.antiVoid then Ex.apis.antiVoid.Set(v) end
         updateAntiStatus()
     end })
-    -- アンチモギ取り削除
+    AntiCatGroup:AddToggle("AntiLimbKill", { Text = "アンチモギ取り", Default = false, Callback = function(v)
+        if Ex.apis.antiLimbKill then Ex.apis.antiLimbKill.Set(v) elseif Ex.apis.antiLimbKillFull then Ex.apis.antiLimbKillFull.Set(v) end
+        updateAntiStatus()
+    end })
     AntiCatGroup:AddToggle("AntiKick", { Text = "アンチキック", Default = false, Callback = function(v)
         if Ex.apis.antiKick then Ex.apis.antiKick.Set(v) elseif Ex.apis.antiKickFull then Ex.apis.antiKickFull.Set(v) end
         updateAntiStatus()
@@ -5203,81 +5250,19 @@ local function MakeUI()
     HvHDefGroup:AddToggle("AntiVoid", { Text = "アンチボイド", Default = false, Callback = function(v) if Ex.apis.antiVoid then Ex.apis.antiVoid.Set(v) end end })
     HvHDefGroup:AddToggle("AntiLimbKill", { Text = "アンチモギ取り", Default = false, Callback = function(v) if Ex.apis.antiLimbKillFull then Ex.apis.antiLimbKillFull.Set(v) end end })
     HvHDefGroup:AddToggle("AntiKick", { Text = "アンチキック", Default = false, Callback = function(v) if Ex.apis.antiKickFull then Ex.apis.antiKickFull.Set(v) end end })
+    HvHDefGroup:AddToggle("AntiRecover", { Text = "アンチ復帰", Default = false, Callback = function(v) if Ex.apis.antiRecover then Ex.apis.antiRecover.Set(v) end end })
+    HvHDefGroup:AddToggle("AntiRagdollKill", { Text = "アンチラグドールキル", Default = false, Callback = function(v) if Ex.apis.antiRagdollKill then Ex.apis.antiRagdollKill.Set(v) end end })
 
-    if ThemeManager and ThemeManager.SetLibrary then pcall(function() ThemeManager:SetLibrary(Library) end) end
-    if SaveManager and SaveManager.SetLibrary then pcall(function() SaveManager:SetLibrary(Library) end) end
-    if SaveManager and SaveManager.IgnoreThemeSettings then pcall(function() SaveManager:IgnoreThemeSettings() end) end
-    if ThemeManager and ThemeManager.SetFolder then pcall(function() ThemeManager:SetFolder("DaiemonHub") end) end
-    if SaveManager and SaveManager.SetFolder then pcall(function() SaveManager:SetFolder("DaiemonHub/configs") end) end
+    ThemeManager:SetLibrary(Library)
+    SaveManager:SetLibrary(Library)
+    SaveManager:IgnoreThemeSettings()
+    ThemeManager:SetFolder("DaiemonHub")
+    SaveManager:SetFolder("DaiemonHub/configs")
 
     Library:Notify({ Title = "だいえもんHUB", Description = "表示OK", Time = 3 })
 end
 
-
--- === Fallback UI (always show something) ===
-task.spawn(function()
-    task.wait(2)
-    local pg = game:GetService("Players").LocalPlayer:WaitForChild("PlayerGui")
-    if pg:FindFirstChild("DaiemonFallback") then return end
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "DaiemonFallback"
-    gui.ResetOnSpawn = false
-    gui.IgnoreGuiInset = true
-    gui.DisplayOrder = 1000
-    gui.Parent = pg
-    local frame = Instance.new("Frame", gui)
-    frame.Size = UDim2.new(0, 280, 0, 120)
-    frame.Position = UDim2.new(0.5, -140, 0.3, 0)
-    frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-    frame.BackgroundTransparency = 0.2
-    local corner = Instance.new("UICorner", frame)
-    corner.CornerRadius = UDim.new(0, 8)
-    local title = Instance.new("TextLabel", frame)
-    title.Size = UDim2.new(1, 0, 0, 30)
-    title.BackgroundTransparency = 1
-    title.Text = "だいえもんHUB (Fallback)"
-    title.TextColor3 = Color3.new(1,1,1)
-    title.Font = Enum.Font.GothamBold
-    title.TextSize = 16
-    local msg = Instance.new("TextLabel", frame)
-    msg.Size = UDim2.new(1, -10, 1, -40)
-    msg.Position = UDim2.new(0, 5, 0, 35)
-    msg.BackgroundTransparency = 1
-    msg.Text = "メインUIが読み込めませんでした。\nエラーが出ない場合はライブラリ問題の可能性。"
-    msg.TextColor3 = Color3.fromRGB(255, 200, 100)
-    msg.Font = Enum.Font.Gotham
-    msg.TextSize = 13
-    msg.TextWrapped = true
-    Notify("Fallback", "メインUI失敗時の代替表示", 5)
-end)
-
 local ok, err = pcall(MakeUI)
-if not ok then
-    pcall(function()
-        game:GetService("StarterGui"):SetCore("SendNotification", {
-            Title = "だいえもんHUB Error",
-            Text = tostring(err):sub(1, 200),
-            Duration = 10,
-        })
-    end)
-    warn("MakeUI Error: " .. tostring(err))
-    -- 強制的に画面にエラー表示
-    pcall(function()
-        local pg = game:GetService("Players").LocalPlayer.PlayerGui
-        local gui = Instance.new("ScreenGui", pg)
-        gui.Name = "DaiemonErrorGui"
-        gui.ResetOnSpawn = false
-        local lbl = Instance.new("TextLabel", gui)
-        lbl.Size = UDim2.new(0.6, 0, 0.2, 0)
-        lbl.Position = UDim2.new(0.2, 0, 0.4, 0)
-        lbl.BackgroundColor3 = Color3.fromRGB(180, 40, 40)
-        lbl.TextColor3 = Color3.new(1,1,1)
-        lbl.Text = "UI Error:\n" .. tostring(err):sub(1, 300)
-        lbl.TextWrapped = true
-        lbl.Font = Enum.Font.GothamBold
-        lbl.TextSize = 14
-    end)
-end
 
 -- ==================== Anti Kick Strong ====================
 Ex.antiKickStrong = false
@@ -5829,17 +5814,19 @@ function Ex.startAntiKillEnhanced()
     end)
 end
 
--- ==================== Blobman Disable ====================
--- 注意: クライアント側のDestroyは相手に同期されないため、継続監視で都度破壊する方式
+-- ==================== Blobman Disable (GUCCI化方式) ====================
 Ex.blobDisable = false
 Ex.blobDisableCon = nil
-Ex.blobDisableInterval = 0.3
+Ex.blobDisableChildCon = nil
+Ex.blobDisableDescCon = nil
+Ex.blobDisableInterval = 0.5
 Ex.blobDisableLast = 0
 
 function Ex.isBlobmanModel(inst)
     if not inst or not inst:IsA("Model") then return false end
     if inst.Name == "CreatureBlobman" then return true end
     if inst.Name:find("Blobman") then return true end
+    if inst.Name == "Gucci" then return true end
     return false
 end
 
@@ -5853,64 +5840,79 @@ function Ex.getBlobmanOwner(blob)
     return nil
 end
 
-function Ex.dismountAndDestroyBlobman(blob)
+function Ex.gucciBlobman(blob)
     if not blob or not blob.Parent then return false end
-    local owner = Ex.getBlobmanOwner(blob)
-    local isOwn = (owner == plr)
-    -- 自分のBlobmanも破壊対象。騎乗中なら先に降ろす
+    if blob:GetAttribute("Gucci") or blob.Name == "Gucci" then return false end
+    if not Ex.isBlobmanModel(blob) then return false end
+
+    local c = plr.Character
+    local h = c and c:FindFirstChildOfClass("Humanoid")
+    local r = c and c:FindFirstChild("HumanoidRootPart")
+    if not h or not r then return false end
+
+    local seat = blob:FindFirstChild("VehicleSeat") or blob:FindFirstChildOfClass("Seat")
+    if not seat then return false end
+
+    -- 現在の位置を保存
+    local savedCF = r.CFrame
+
+    -- 何回も乗って降りるを繰り返す
+    for i = 1, 8 do
+        if not blob.Parent then break end
+        pcall(function()
+            r.CFrame = seat.CFrame * CFrame.new(0, 2.5, 0)
+            seat:Sit(h)
+        end)
+        task.wait(0.08)
+        pcall(function()
+            h.Sit = false
+            h:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end)
+        task.wait(0.04)
+    end
+
+    -- GUCCI化
     pcall(function()
-        local seat = blob:FindFirstChild("VehicleSeat") or blob:FindFirstChildOfClass("Seat")
-        if seat and seat.Occupant then
-            local hum = seat.Occupant.Parent and seat.Occupant.Parent:FindFirstChildOfClass("Humanoid")
-            if hum then
-                hum.Sit = false
-                hum.PlatformStand = false
-                hum:ChangeState(Enum.HumanoidStateType.GettingUp)
-                local hrp = hum.Parent and hum.Parent:FindFirstChild("HumanoidRootPart")
-                if hrp then
-                    hrp.AssemblyLinearVelocity = Vector3.zero
-                    hrp.AssemblyAngularVelocity = Vector3.zero
+        blob.Name = "Gucci"
+        blob:SetAttribute("Gucci", true)
+        for _, v in ipairs(blob:GetDescendants()) do
+            if v:IsA("BasePart") then
+                v.CanCollide = false
+                v.CanTouch = false
+                v.CanQuery = false
+                if SetNetOwner then
+                    SetNetOwner:FireServer(v, v.CFrame)
                 end
             end
         end
-    end)
-    if isOwn then task.wait(0.15) end  -- 自分の場合少し待って降ろし完了
-    pcall(function()
-        local scriptObj = blob:FindFirstChild("BlobmanSeatAndOwnerScript")
-        if scriptObj then
-            local CD = scriptObj:FindFirstChild("CreatureDrop")
-            if CD then
-                for _, side in ipairs({ "Left", "Right" }) do
-                    local det = blob:FindFirstChild(side .. "Detector")
-                    local weld = det and (det:FindFirstChild(side .. "Weld") or det:FindFirstChildWhichIsA("Weld"))
-                    if weld then CD:FireServer(weld) end
-                end
-            end
+        if seat and seat.Parent then
+            seat.Disabled = true
+            seat.CanCollide = false
+            seat.CanTouch = false
+            seat.CanQuery = false
         end
     end)
+
+    -- 元の位置に戻る
     pcall(function()
-        refreshRemotes()
-        if SetNetOwner then
-            for _, part in ipairs(blob:GetDescendants()) do
-                if part:IsA("BasePart") then
-                    SetNetOwner:FireServer(part, part.CFrame)
-                end
-            end
-        end
+        r.CFrame = savedCF
+        r.AssemblyLinearVelocity = Vector3.zero
+        r.AssemblyAngularVelocity = Vector3.zero
     end)
-    pcall(function()
-        refreshRemotes()
-        if DestroyToy then DestroyToy:FireServer(blob) end
-    end)
-    pcall(function() blob:Destroy() end)
+
+    Notify("ブロブマン破壊", "GUCCI化", 1)
     return true
+end
+
+-- 旧関数は中身を空にして残す
+function Ex.dismountAndDestroyBlobman(blob)
+    return Ex.gucciBlobman(blob)
 end
 
 function Ex.scanAndDisableBlobmans()
     local count = 0
-    -- Workspace配下全てを対象
     for _, obj in ipairs(Workspace:GetDescendants()) do
-        if Ex.isBlobmanModel(obj) and Ex.dismountAndDestroyBlobman(obj) then
+        if Ex.isBlobmanModel(obj) and Ex.gucciBlobman(obj) then
             count = count + 1
         end
     end
@@ -5920,29 +5922,34 @@ end
 function Ex.startBlobDisable()
     if Ex.blobDisable then return end
     Ex.blobDisable = true
-    Ex.blobCountLabel = ensureCountLabel("ブロブマン無効化", 0.22)
-    Notify("Blobman Disable", "有効", 2)
+    Notify("ブロブマン破壊", "有効", 2)
     local n = Ex.scanAndDisableBlobmans()
-    if n > 0 then Notify("Blobman Disable", n .. "体を無効化", 2) end
+    if n > 0 then Notify("ブロブマン破壊", n .. "体をGUCCI化", 2) end
+
+    Ex.blobDisableChildCon = Workspace.ChildAdded:Connect(function(obj)
+        if not Ex.blobDisable then return end
+        if Ex.isBlobmanModel(obj) then Ex.gucciBlobman(obj) end
+    end)
+    Ex.blobDisableDescCon = Workspace.DescendantAdded:Connect(function(obj)
+        if not Ex.blobDisable then return end
+        if Ex.isBlobmanModel(obj) then Ex.gucciBlobman(obj) end
+    end)
+
     Ex.blobDisableCon = RunService.Heartbeat:Connect(function()
         if not Ex.blobDisable then return end
         local now = tick()
         if now - Ex.blobDisableLast < Ex.blobDisableInterval then return end
         Ex.blobDisableLast = now
-        local c = Ex.scanAndDisableBlobmans()
-        Ex.blobTotalCount = (Ex.blobTotalCount or 0) + c
-        if c > 0 then Notify("Blobman Disable", c .. "体を無効化", 1) end
-        if Ex.blobCountLabel then Ex.blobCountLabel.Text = "破壊数: " .. (Ex.blobTotalCount or 0) end
+        Ex.scanAndDisableBlobmans()
     end)
 end
 
 function Ex.stopBlobDisable()
     Ex.blobDisable = false
-    if Ex.blobDisableCon then
-        pcall(function() Ex.blobDisableCon:Disconnect() end)
-        Ex.blobDisableCon = nil
-    end
-    Notify("Blobman Disable", "無効", 2)
+    if Ex.blobDisableCon then pcall(function() Ex.blobDisableCon:Disconnect() end) Ex.blobDisableCon = nil end
+    if Ex.blobDisableChildCon then pcall(function() Ex.blobDisableChildCon:Disconnect() end) Ex.blobDisableChildCon = nil end
+    if Ex.blobDisableDescCon then pcall(function() Ex.blobDisableDescCon:Disconnect() end) Ex.blobDisableDescCon = nil end
+    Notify("ブロブマン破壊", "無効", 2)
 end
 
 Ex.apis.blobDisable = {
